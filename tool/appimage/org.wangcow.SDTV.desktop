@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=sdtv
+GenericName=IPTV Player
+Comment=Controller-first IPTV player (bring your own provider)
+Exec=sdtv
+Icon=org.wangcow.SDTV
+Terminal=false
+Categories=AudioVideo;Video;TV;Player;
+Keywords=iptv;tv;epg;xtream;m3u;
+StartupWMClass=org.wangcow.SDTV
+X-AppImage-Name=sdtv

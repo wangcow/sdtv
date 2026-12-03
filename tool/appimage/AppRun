@@ -1,0 +1,85 @@
+#!/bin/sh
+# AppImage entry point for sdtv. Adapted from run-sdtv.sh in
+# tool/package-deck.sh, with these differences:
+#
+# - The AppImage is mounted read-only, so logs go to
+#   ${XDG_STATE_HOME:-~/.local/state}/sdtv and overrides are read from
+#   ${XDG_CONFIG_HOME:-~/.config}/sdtv/sdtv.env.
+# - No LD_LIBRARY_PATH: the sdtv binary finds its bundled lib/ through its
+#   RUNPATH ($ORIGIN/lib), and everything else (GTK, GL, drivers) must come
+#   from the host. Setting it would also leak into the mpv child.
+# - No VA-API driver pinning: that was for the Deck's radeonsi. Desktop GPUs
+#   vary (AMD, Intel, NVIDIA), so mpv picks its own.
+HERE="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+BIN="${HERE}/usr/bin"
+
+STATE="${XDG_STATE_HOME:-${HOME}/.local/state}/sdtv"
+CONF="${XDG_CONFIG_HOME:-${HOME}/.config}/sdtv"
+mkdir -p "${STATE}" 2>/dev/null || true
+
+# Optional overrides (you create this file), e.g.
+#   SDTV_FORCE_MOCK=1
+#   SDTV_MPV_PATH=/usr/bin/mpv
+#   SDTV_MPV_PATH=flatpak:io.mpv.Mpv
+if [ -f "${CONF}/sdtv.env" ]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "${CONF}/sdtv.env"
+  set +a
+fi
+
+export SDTV_PLAY_LOG="${SDTV_PLAY_LOG:-${STATE}/play.log}"
+
+# Resolve an external mpv (system or Flatpak). Desktop launchers can have a
+# short PATH, so pin an absolute path or a Flatpak id.
+if [ -z "${SDTV_MPV_PATH:-}" ]; then
+  for c in \
+    /usr/bin/mpv \
+    /usr/local/bin/mpv \
+    /bin/mpv \
+    "${HOME}/.local/bin/mpv" \
+    /home/linuxbrew/.linuxbrew/bin/mpv \
+    /var/lib/flatpak/exports/bin/io.mpv.Mpv \
+    "${HOME}/.local/share/flatpak/exports/bin/io.mpv.Mpv" \
+    /var/lib/flatpak/exports/bin/org.mpv.Mpv \
+    "${HOME}/.local/share/flatpak/exports/bin/org.mpv.Mpv"
+  do
+    if [ -e "$c" ]; then
+      case "$c" in
+        *io.mpv.Mpv) export SDTV_MPV_PATH=flatpak:io.mpv.Mpv ;;
+        *org.mpv.Mpv) export SDTV_MPV_PATH=flatpak:org.mpv.Mpv ;;
+        *) export SDTV_MPV_PATH="$c" ;;
+      esac
+      break
+    fi
+  done
+fi
+if [ -z "${SDTV_MPV_PATH:-}" ] && command -v mpv >/dev/null 2>&1; then
+  export SDTV_MPV_PATH="$(command -v mpv)"
+fi
+if [ -z "${SDTV_MPV_PATH:-}" ] && command -v flatpak >/dev/null 2>&1; then
+  if flatpak info io.mpv.Mpv >/dev/null 2>&1; then
+    export SDTV_MPV_PATH=flatpak:io.mpv.Mpv
+  elif flatpak info org.mpv.Mpv >/dev/null 2>&1; then
+    export SDTV_MPV_PATH=flatpak:org.mpv.Mpv
+  fi
+fi
+
+# Breadcrumb for troubleshooting.
+{
+  echo "APPIMAGE=${APPIMAGE:-}"
+  echo "SDTV_MPV_PATH=${SDTV_MPV_PATH:-not found}"
+  echo "XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-}"
+  echo "LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}"
+  command -v vainfo >/dev/null 2>&1 && vainfo 2>&1 | head -20
+} > "${STATE}/runtime.txt" 2>/dev/null || true
+
+# From a terminal, show output there. From a menu or Steam, keep the last two
+# runs in ${STATE}/last-run.log and prev-run.log.
+if [ -t 1 ]; then
+  exec "${BIN}/sdtv" "$@"
+fi
+if [ -f "${STATE}/last-run.log" ]; then
+  mv -f "${STATE}/last-run.log" "${STATE}/prev-run.log" 2>/dev/null || true
+fi
+exec "${BIN}/sdtv" "$@" >"${STATE}/last-run.log" 2>&1
