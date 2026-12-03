@@ -136,6 +136,17 @@ bash tool/package-deck.sh    # → dist/sdtv-deck.tar.gz
 
 Attach `dist/sdtv-deck.tar.gz` to a tagged GitHub release.
 
+**Desktop AppImage** (any x86_64 Linux with glibc 2.35+, built in an Ubuntu
+22.04 container with podman, so no local Flutter is needed):
+
+```bash
+./tool/package-appimage.sh   # → dist/sdtv-<version>-x86_64.AppImage
+```
+
+Like the Deck tarball, it does not bundle mpv: users install it themselves
+(Flathub `io.mpv.Mpv`, or their distro's `mpv`). Logs go to
+`~/.local/state/sdtv/` and overrides to `~/.config/sdtv/sdtv.env`.
+
 ## License
 
 Copyright 2026 Wangcow Corporation. Licensed under the Apache License 2.0;
