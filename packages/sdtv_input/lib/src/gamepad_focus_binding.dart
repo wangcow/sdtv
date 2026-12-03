@@ -138,6 +138,9 @@ class _SdtvGamepadBindingState extends State<SdtvGamepadBinding>
 
     final k = event.logicalKey;
     final typing = SdtvTextFocusRegistry.primaryIsTextField;
+    // Any focused text field, registered or not: printable shortcut keys
+    // must type into it (the login form's URL needs "m" and "/").
+    final editing = typing || SdtvTextFocusRegistry.primaryIsEditableText;
 
     // OSK / IME: A and Enter type or commit a glyph — do not play the
     // first search hit. Swallow confirm aliases; let letters reach the field.
@@ -148,7 +151,7 @@ class _SdtvGamepadBindingState extends State<SdtvGamepadBinding>
             k == LogicalKeyboardKey.gameButtonA)) {
       return true;
     }
-    if (typing &&
+    if (editing &&
         (k == LogicalKeyboardKey.space ||
             k == LogicalKeyboardKey.keyM ||
             k == LogicalKeyboardKey.keyF ||
@@ -165,7 +168,7 @@ class _SdtvGamepadBindingState extends State<SdtvGamepadBinding>
     } else if (k == LogicalKeyboardKey.enter ||
         k == LogicalKeyboardKey.gameButtonA ||
         k == LogicalKeyboardKey.select ||
-        (!typing && k == LogicalKeyboardKey.space)) {
+        (!editing && k == LogicalKeyboardKey.space)) {
       edge = GamepadEdge.confirm;
     } else if (k == LogicalKeyboardKey.arrowUp) {
       edge = GamepadEdge.up;
@@ -190,11 +193,11 @@ class _SdtvGamepadBindingState extends State<SdtvGamepadBinding>
     } else if (k == LogicalKeyboardKey.gameButtonStart ||
         k == LogicalKeyboardKey.contextMenu) {
       edge = GamepadEdge.menu;
-    } else if (!typing &&
-        (k == LogicalKeyboardKey.gameButtonY || k == LogicalKeyboardKey.keyF)) {
+    } else if ((!typing && k == LogicalKeyboardKey.gameButtonY) ||
+        (!editing && k == LogicalKeyboardKey.keyF)) {
       edge = GamepadEdge.favorite;
-    } else if (!typing &&
-        (k == LogicalKeyboardKey.gameButtonX || k == LogicalKeyboardKey.keyM)) {
+    } else if ((!typing && k == LogicalKeyboardKey.gameButtonX) ||
+        (!editing && k == LogicalKeyboardKey.keyM)) {
       edge = GamepadEdge.mute;
     }
 

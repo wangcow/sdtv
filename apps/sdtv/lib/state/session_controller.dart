@@ -929,14 +929,15 @@ class SessionController extends ChangeNotifier {
       } else {
         // Pausing live HLS/TS keeps a sliding window; unpause alone often
         // continues mid-buffer (loops older segment, weird audio). Jump to edge.
-        await externalMpv.resumeLiveEdge(title: _nowPlayingLabel);
-        unawaited(
-          showMiniGuide(
-            channel: nowPlaying,
-            channelLineFirst: false,
-            durationMs: 3500,
-          ),
-        );
+        notifyListeners(); // close the menu now; the reload can take seconds
+        final ch = nowPlaying;
+        if (await _reloadLiveEdge()) {
+          unawaited(
+            showMiniGuide(channel: ch, channelLineFirst: false, durationMs: 3500),
+          );
+        } else if (isWatchingExternal) {
+          await _openStallMenu();
+        }
       }
     } else {
       await externalMpv.hideChromeOverlay();
@@ -1461,6 +1462,28 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Reload the live channel at its edge and wait for it to start, like a
+  /// fresh play: same-URL reload, then the HLS fallback. Used by Retry and by
+  /// resuming a paused live channel.
+  ///
+  /// The start check matters: while it runs, the stall watch treats an idle
+  /// mpv as "still connecting". Without it, a reload that takes a few seconds
+  /// to connect (common: some panels hang the first request for a channel)
+  /// looked like a stall, because the clock had moved before the pause, and
+  /// opened the error card on every resume.
+  Future<bool> _reloadLiveEdge() async {
+    _stallSince = null;
+    _lastStallPos = null;
+    _sawPlaybackClock = false;
+    final ch = nowPlaying;
+    await externalMpv.resumeLiveEdge(title: _nowPlayingLabel);
+    final fallback = ch == null ? null : resolvePlayUriFallback(ch);
+    return externalMpv.ensureHealthyOrShowError(
+      fallback,
+      title: _nowPlayingLabel,
+    );
+  }
+
   /// Reload the current live URL (or HLS fallback) after a stall.
   Future<void> watchRetryStream() async {
     if (!isWatchingExternal) return;
@@ -1474,12 +1497,7 @@ class SessionController extends ChangeNotifier {
 
     final ch = nowPlaying;
     await externalMpv.showText('Retrying…', durationMs: 1500);
-    await externalMpv.resumeLiveEdge(title: _nowPlayingLabel);
-    final fallback = ch == null ? null : resolvePlayUriFallback(ch);
-    final ok = await externalMpv.ensureHealthyOrShowError(
-      fallback,
-      title: _nowPlayingLabel,
-    );
+    final ok = await _reloadLiveEdge();
     if (ok) {
       unawaited(
         showMiniGuide(channel: ch, channelLineFirst: false, durationMs: 3000),

@@ -74,4 +74,17 @@ class SdtvTextFocusRegistry {
     }
     return false;
   }
+
+  /// True when the primary focus is inside any [EditableText] (a
+  /// `TextField`), registered or not.
+  ///
+  /// Use this only to let printable keys (M, F, /, Space) reach the field.
+  /// Pad and arrow routing keeps using [primaryIsTextField], so forms that do
+  /// not register their fields (login) keep their D-pad navigation.
+  static bool get primaryIsEditableText {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    return ctx.widget is EditableText ||
+        ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
 }
