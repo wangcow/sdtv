@@ -42,9 +42,19 @@ class SdtvTypingSafeActivator extends ShortcutActivator {
   final bool alt;
   final bool meta;
 
+  /// Keys that type a character (M, F, /, Space), as opposed to Enter or a
+  /// game button.
+  bool get _typesCharacter =>
+      trigger == LogicalKeyboardKey.space || trigger.keyLabel.length == 1;
+
   @override
   bool accepts(KeyEvent event, HardwareKeyboard hardwareKeys) {
     if (SdtvTextFocusRegistry.primaryIsTextField) return false;
+    // Unregistered fields (the login form) still get their characters; their
+    // Enter / A keep confirming as before.
+    if (_typesCharacter && SdtvTextFocusRegistry.primaryIsEditableText) {
+      return false;
+    }
     return SingleActivator(
       trigger,
       control: control,

@@ -10,6 +10,21 @@ import 'mpv_ipc.dart';
 import 'osd_chrome.dart';
 import 'play_error.dart';
 
+/// mpv options passed through `--include` rather than the command line: an
+/// option an older mpv does not know is only a warning in an included file,
+/// but aborts mpv on the command line.
+///
+/// `target-colorspace-hint=no` (mpv 0.36+): with `--force-window=immediate`,
+/// mpv 0.42 on a compositor with `wp_color_manager_v1` (GNOME 48+, recent
+/// KDE) requests the colour surface twice once video starts. That is a
+/// Wayland protocol error ("surface already requested"); the compositor drops
+/// the connection and mpv quits a second after the picture appears. The hint
+/// only matters for HDR passthrough, and IPTV is SDR.
+@visibleForTesting
+const mpvCompatConf = '''
+target-colorspace-hint=no
+''';
+
 /// mpv key bindings while sdtv plays. Keys go back to sdtv as
 /// `script-message sdtv-key <action>` so the keyboard drives the same HUD,
 /// menus and channel list as the gamepad. mpv acts on none of them itself.
@@ -1641,6 +1656,8 @@ class ExternalMpvLauncher {
       confDir = await Directory.systemTemp.createTemp('sdtv_mpv_');
       final confFile = File('${confDir.path}/input.conf');
       await confFile.writeAsString(mpvInputConf);
+      final optsFile = File('${confDir.path}/sdtv.conf');
+      await optsFile.writeAsString(mpvCompatConf);
 
       // Intentionally no "force OSC on pause" script: OSC seek on live
       // rewinds the demuxer cache (old segment / wrong program audio).
@@ -1705,6 +1722,9 @@ class ExternalMpvLauncher {
           '--title=sdtv',
           '--force-media-title=$playTitle',
           '--input-conf=${confFile.path}',
+          // Options newer mpv builds need; an included file only warns on an
+          // option an older mpv lacks, where the command line would abort.
+          '--include=${optsFile.path}',
           '--input-ipc-server=$ipcPath',
           // No OSC: stock seek bar on live IPTV jumps into the old cache.
           // Couch chrome is the Flutter HUD bitmap (overlay-add), not OSC.
