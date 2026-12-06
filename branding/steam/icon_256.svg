@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs>
+  <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3D5AFE"/><stop offset="1" stop-color="#1A237E"/>
+  </linearGradient>
+  <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#1B2236"/><stop offset="1" stop-color="#0D1220"/>
+  </linearGradient>
+  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#0B1030"/><stop offset="1" stop-color="#05081A"/>
+  </linearGradient>
+  <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+    <stop offset="0" stop-color="#3D5AFE" stop-opacity="0.55"/>
+    <stop offset="1" stop-color="#3D5AFE" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="fadeL" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#05081A" stop-opacity="1"/>
+    <stop offset="0.45" stop-color="#05081A" stop-opacity="0.85"/>
+    <stop offset="1" stop-color="#05081A" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="fadeB" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#05081A" stop-opacity="0"/>
+    <stop offset="1" stop-color="#05081A" stop-opacity="1"/>
+  </linearGradient>
+</defs><g transform="translate(0,0) scale(2.0)">
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#tile)"/>
+  <rect x="20" y="28" width="82" height="56" rx="9" fill="#FFFFFF"/>
+  <rect x="25" y="33" width="72" height="46" rx="5" fill="url(#screen)"/>
+  <path d="M53 45 L71 56 L53 67 Z" fill="#8C9EFF"/>
+  <rect x="45" y="88" width="32" height="5" rx="2.5" fill="#FFFFFF" opacity="0.85"/>
+  <circle cx="96" cy="94" r="19" fill="#FFFFFF"/>
+  <g fill="#1A237E">
+    <rect x="91.5" y="82" width="9" height="24" rx="2.5"/>
+    <rect x="84" y="89.5" width="24" height="9" rx="2.5"/>
+  </g>
+</g></svg>
