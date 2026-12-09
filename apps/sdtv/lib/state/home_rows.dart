@@ -1,5 +1,7 @@
 import 'package:sdtv_core/sdtv_core.dart';
 
+import '../services/vod_progress.dart';
+
 /// One title or channel on the Home tab.
 sealed class HomeItem {
   const HomeItem();
@@ -79,13 +81,17 @@ List<HomeRow> buildHomeRows({
   final resume = <({int at, HomeItem item})>[];
   for (final e in library.progressSeconds.entries) {
     final m = movieByKey[e.key];
-    if (m == null || e.value <= 15 || watchedKeys.contains(e.key)) continue;
-    final dur = m.durationSecs;
-    // Within the last 5% (or 3 min) is finished, not "continue".
-    if (dur > 0 && e.value >= dur - (dur * 0.05).clamp(60, 180)) continue;
+    // A finished movie is saved as watched (and its spot cleared), so the
+    // watched flag decides; the provider's duration is often in minutes
+    // and can't.
+    if (m == null ||
+        e.value <= kVodResumeMinSeconds ||
+        watchedKeys.contains(e.key)) {
+      continue;
+    }
     resume.add((
       at: library.progressUpdatedAt[e.key] ?? 0,
-      item: HomeMovie(m, progress: dur > 0 ? e.value / dur : 0.15),
+      item: HomeMovie(m, progress: _progress(e.value, m.durationSecs)),
     ));
   }
   for (final e in library.seriesResume.entries) {
@@ -191,4 +197,13 @@ List<HomeRow> buildDiscoverRows(
     rows.add(HomeRow(list.id, _discoverTitles[list]!, items));
   }
   return rows;
+}
+
+/// How far through for the poster bar. Providers' durations are often in
+/// minutes (no film runs under 8 minutes, so a small number is minutes);
+/// unknown shows a sliver.
+double _progress(int position, int duration) {
+  if (duration <= 0) return 0.15;
+  final secs = duration <= 500 ? duration * 60 : duration;
+  return (position / secs).clamp(0.02, 0.98);
 }

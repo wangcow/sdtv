@@ -561,6 +561,40 @@ void main() {
     expect(session.guideSection, GuideSection.series);
   });
 
+  testWidgets('B: channel → its category → top of list → Home → ☰', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final session = await _pumpDemo(tester);
+    await _pumpUntil(tester, find.text('Sports'));
+
+    Future<void> press(Intent i) async {
+      await _pastActivateCooldown(tester);
+      _invoke(tester, find.byType(Scaffold).last, i);
+      await _pumpFor(tester, const Duration(milliseconds: 300));
+    }
+
+    await tester.tap(find.text('Sports'));
+    await tester.pump();
+    final sports = session.selectedCategoryId;
+    await press(const SdtvConfirmIntent()); // into the channels
+
+    await press(const SdtvBackIntent()); // → Sports, still selected
+    expect(session.selectedCategoryId, sports);
+    expect(find.byKey(const ValueKey('home-pane')), findsNothing);
+
+    await press(const SdtvBackIntent()); // → top of the list
+    expect(session.selectedCategoryId, isNot(sports));
+    expect(find.byKey(const ValueKey('home-pane')), findsNothing);
+
+    await press(const SdtvBackIntent()); // → Home
+    expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
+    expect(find.text('Exit sdtv'), findsNothing);
+
+    await press(const SdtvBackIntent()); // → ☰
+    expect(find.text('Exit sdtv'), findsOneWidget);
+  });
+
   testWidgets('Home: rows, A opens a title, B comes back to Home', (
     tester,
   ) async {

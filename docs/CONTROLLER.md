@@ -8,7 +8,7 @@ Couch navigation is the core product requirement. Every screen must work with a 
 
 **HOME** is the first tab, before Live TV. **LB/RB** (or **←→** on the tabs) reach it from any tab, and sdtv opens on it when you left it there. Its rows, top to bottom, each left out when empty: **Continue watching** (movies part-way through, shows with a next episode; newest first) · **Favorite channels** · with a TMDB key, **Trending movies / shows this week** and **Popular movies / shows** (only what your provider has; see STEAM_DECK.md → Ratings) · **Recently added movies** and **New episodes & shows** (the provider's `added` / `last_modified` dates; missing when the provider sends none) · **Your movies & shows** (★ favorites). Everything comes from sdtv and the provider, with no outside service.
 
-**↓** from the tabs goes into the rows · **↑↓** rows (the row moves to the top) · **←→** along a row · **A** on a movie or show opens its title page, and **B** there comes back to Home · **A** on a channel plays it · **B** or **↑** on the first row goes back to the tabs.
+**↓** from the tabs goes into the rows · **↑↓** rows (the row moves to the top) · **←→** along a row · **A** on a movie or show opens its title page, and **B** there comes back to Home · **A** on a channel plays it · **B** or **↑** on the first row goes back to the tabs, and **B** on the tabs opens the ☰ menu.
 
 ## Live / Movies / TV Shows
 
@@ -43,7 +43,7 @@ While a movie or episode is playing, the Flutter HUD is on the video. **←/→*
 | Jump guide to now | — | `G` |
 | Page jump / EPG time | LB / RB | PageUp / PageDown |
 
-On the **category column** (Live, Movies, and TV Shows): **B** jumps to the top of the list. **B** again (already at the top) opens the in-page menu (Search, Switch playlist, …). **☰ Start** still opens that menu immediately. From the Live guide, **B** snaps to now if you have moved forward in time, then **B** returns to categories. From the poster column, **B** returns to categories.
+On the **category column** (Live, Movies, and TV Shows): **B** jumps to the top of the list. **B** again (already at the top, or on the tabs) goes to **Home**; there **B** goes up to the tabs, then opens the in-page menu (Search, Settings, …). So from a channel or poster, B walks: its category → top of the list → Home → menu. **☰ Start** still opens that menu immediately. From the Live guide, **B** snaps to now if you have moved forward in time, then **B** returns to categories. From the poster column, **B** returns to categories.
 
 ### Keyboard while playing (PC)
 

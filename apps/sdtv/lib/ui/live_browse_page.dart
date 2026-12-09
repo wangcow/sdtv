@@ -1673,9 +1673,17 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       _closeVodDetail();
       return;
     }
-    // Home: B goes up to the tabs.
+    // Home: B goes up to the tabs; B on the tabs opens ☰.
     if (_homeOpen) {
-      if (!_sectionFocus) setState(() => _sectionFocus = true);
+      if (!_acceptNav()) return;
+      if (!_sectionFocus) {
+        setState(() => _sectionFocus = true);
+      } else {
+        setState(() {
+          _menuOpen = true;
+          _menuIndex = 0;
+        });
+      }
       return;
     }
     // In channel / poster grid: step back to categories (don't open system menu).
@@ -1703,17 +1711,15 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       );
       return;
     }
-    // Category column (Live / Movies / future TV): first B jumps to the
-    // top of the list; B at the top opens the in-page menu.
-    if (_sectionFocus || _catIndex > 0) {
-      if (!_acceptNav()) return;
+    // Categories: B goes to the top of the list, then to Home (where B
+    // goes up to its tabs, then ☰). Channel/poster → category → top →
+    // Home → menu.
+    if (!_acceptNav()) return;
+    if (!_sectionFocus && _catIndex > 0) {
       _jumpToCategoryListTop();
       return;
     }
-    setState(() {
-      _menuOpen = true;
-      _menuIndex = 0;
-    });
+    _openHome();
   }
 
   void _jumpToCategoryListTop() {

@@ -31,30 +31,31 @@ void main() {
     expect(rows, isEmpty);
   });
 
-  test('continue watching: newest first; finished and watched left out', () {
+  test('continue watching: newest first; watched left out', () {
     final lib = UserLibrary(
       progressSeconds: const {
         'v:1': 600, // part-way, older
-        'v:2': 5990, // in the last minutes: finished
+        'v:2': 1500, // duration 148 is minutes: 25 min in, not finished
         'v:3': 900, // part-way, newer
         'v:4': 10, // barely started
         'v:5': 1200, // watched already
       },
-      progressUpdatedAt: const {'v:1': 100, 'v:3': 300, 'v:5': 400},
+      progressUpdatedAt: const {'v:1': 100, 'v:2': 50, 'v:3': 300, 'v:5': 400},
       seriesResume: const {
         '7': {'episodeId': 'e1', 'season': '2', 'episodeNum': '5'},
       },
       seriesResumeUpdatedAt: const {'7': 200},
     );
     final rows = buildHomeRows(
-      movies: [for (var i = 1; i <= 5; i++) _m(i)],
+      movies: [for (var i = 1; i <= 5; i++) _m(i, dur: i == 2 ? 148 : 6000)],
       shows: [_s(7)],
       favoriteChannels: const [],
       library: lib,
       watchedKeys: const {'v:5'},
     );
     final cont = rows.firstWhere((r) => r.id == 'continue');
-    expect(_keys(cont), ['v:3', 's:7', 'v:1']);
+    expect(_keys(cont), ['v:3', 's:7', 'v:1', 'v:2']);
+    expect((cont.items[3] as HomeMovie).progress, closeTo(1500 / 8880, 0.001));
     expect((cont.items[1] as HomeShow).next, 'S2 · E5');
     expect((cont.items[0] as HomeMovie).progress, closeTo(0.15, 0.001));
   });
