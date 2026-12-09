@@ -2899,6 +2899,11 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     } catch (e) {
       debugPrint('sdtv: stop before exit: $e');
     }
+    try {
+      await session.saveGuide().timeout(const Duration(seconds: 1));
+    } catch (e) {
+      debugPrint('sdtv: guide save before exit: $e');
+    }
     // Linux desktop / Deck: SystemNavigator.pop is unreliable; exit the process.
     exit(0);
   }

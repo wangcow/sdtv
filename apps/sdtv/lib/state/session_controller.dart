@@ -7,6 +7,7 @@ import 'package:sdtv_player/sdtv_player.dart';
 
 import '../services/mock_client_factory.dart';
 import '../services/artwork_cache.dart';
+import '../services/epg_disk_cache.dart';
 import '../services/open_external_url.dart';
 import '../services/saved_source.dart';
 import '../services/screensaver_inhibitor.dart';
@@ -34,10 +35,12 @@ class SessionController extends ChangeNotifier {
   SessionController({
     required SettingsStore settings,
     ArtworkCache? artwork,
+    EpgDiskCache? epgDisk,
     ExternalMpvLauncher? externalMpv,
     ScreenSaverInhibitor? screensaver,
   }) : _settings = settings,
        artwork = artwork ?? ArtworkCache(),
+       _epgDisk = epgDisk ?? EpgDiskCache(),
        externalMpv = externalMpv ?? ExternalMpvLauncher(),
        _screensaver = screensaver ?? ScreenSaverInhibitor.platform() {
     this.externalMpv.onPlaybackError = _showPlaybackErrorMenu;
@@ -69,6 +72,7 @@ class SessionController extends ChangeNotifier {
 
   final SettingsStore _settings;
   final ArtworkCache artwork;
+  final EpgDiskCache _epgDisk;
 
   SessionPhase phase = SessionPhase.boot;
   String? errorMessage;
@@ -752,8 +756,16 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  static const _fullEpgTtl = Duration(minutes: 45);
+  /// Guide refresh policy. Cached listings are shown whatever their age;
+  /// these only decide when to ask the panel again.
+  static const _epgRefreshAfter = Duration(hours: 6);
+  static const _epgRefreshWhenEndsWithin = Duration(hours: 4);
+  static const _epgEmptyRetryAfter = Duration(hours: 1);
   int _miniGuideGen = 0;
+
+  /// Bumped on source switch so late answers from the old panel are dropped.
+  int _epgGen = 0;
+  final Map<int, Future<ShortEpg?>> _fullEpgInflight = {};
 
   /// Order of rows in the watch menu OSD.
   static const watchMenuItems = <String>[
@@ -1750,7 +1762,42 @@ class SessionController extends ChangeNotifier {
   void _clearShortEpgCache() {
     _shortEpgCache.clear();
     _fullEpgCache.clear();
+    _fullEpgInflight.clear();
     _miniGuideGen++;
+    _epgGen++;
+    unawaited(_epgDisk.close());
+  }
+
+  /// Show the saved guide for this provider before any request goes out.
+  /// Real Xtream panels only: demo and M3U have nothing worth keeping.
+  Future<void> _loadSavedGuide() async {
+    if (!isLiveProvider) return;
+    final gen = _epgGen;
+    final saved = await _epgDisk.load(prefsScope);
+    if (gen != _epgGen) return;
+    for (final e in saved.entries) {
+      _fullEpgCache.putIfAbsent(e.key, () => e.value);
+    }
+    debugPrint('sdtv: guide from disk: ${saved.length} channels');
+    unawaited(_epgDisk.sweep());
+  }
+
+  /// Write pending guide changes to disk now (before quitting).
+  Future<void> saveGuide() => _epgDisk.flush();
+
+  /// True when [hit] should be fetched again (it is still shown meanwhile).
+  static bool epgNeedsRefresh(ShortEpg? hit, DateTime now) {
+    if (hit == null) return true;
+    final fetched = hit.fetchedAt;
+    if (fetched == null) return false;
+    final age = now.difference(fetched);
+    if (hit.isEmpty) return age >= _epgEmptyRetryAfter;
+    if (age >= _epgRefreshAfter) return true;
+    var lastEnd = hit.listings.first.end;
+    for (final p in hit.listings) {
+      if (p.end.isAfter(lastEnd)) lastEnd = p.end;
+    }
+    return lastEnd.isBefore(now.add(_epgRefreshWhenEndsWithin));
   }
 
   bool _epgFresh(ShortEpg hit, Duration ttl) {
@@ -1763,20 +1810,17 @@ class SessionController extends ChangeNotifier {
   ShortEpg? cachedShortEpg(LiveChannel channel) {
     if (channel.streamId == 0 && !mockCatalog && !useDemo) return null;
     final full = _fullEpgCache[channel.streamId];
-    if (full != null && _epgFresh(full, _fullEpgTtl)) return full;
+    if (full != null && !full.isEmpty) return full;
     final hit = _shortEpgCache[channel.streamId];
     if (hit == null) return null;
     if (!_epgFresh(hit, _shortEpgTtl)) return null;
     return hit;
   }
 
-  /// Cached full TV Guide listings (simple data table), if fresh.
+  /// Cached full TV Guide listings (from this session or disk), any age.
   ShortEpg? cachedFullEpg(LiveChannel channel) {
     if (channel.streamId == 0 && !mockCatalog && !useDemo) return null;
-    final hit = _fullEpgCache[channel.streamId];
-    if (hit == null) return null;
-    if (!_epgFresh(hit, _fullEpgTtl)) return null;
-    return hit;
+    return _fullEpgCache[channel.streamId];
   }
 
   /// One-line "now" under a channel name (null if unknown / M3U without EPG).
@@ -1852,12 +1896,25 @@ class SessionController extends ChangeNotifier {
     final id = channel.streamId;
     if (id == 0 && !mockCatalog && !useDemo) return null;
 
+    final cached = cachedFullEpg(channel);
     if (!force) {
-      final cached = cachedFullEpg(channel);
-      if (cached != null) return cached;
-      if (_epgBackingOff(id)) return null;
+      if (!epgNeedsRefresh(cached, DateTime.now())) return cached;
+      if (_epgBackingOff(id)) return cached;
     }
+    final inflight = _fullEpgInflight[id];
+    if (inflight != null) return inflight;
+    final fut = _fetchFullEpgNow(channel);
+    _fullEpgInflight[id] = fut;
+    try {
+      return await fut;
+    } finally {
+      if (identical(_fullEpgInflight[id], fut)) _fullEpgInflight.remove(id);
+    }
+  }
 
+  Future<ShortEpg?> _fetchFullEpgNow(LiveChannel channel) async {
+    final id = channel.streamId;
+    final gen = _epgGen;
     final client = _client;
     if (client == null) return null;
 
@@ -1878,7 +1935,7 @@ class SessionController extends ChangeNotifier {
       // A busy panel won't answer the second endpoint either.
       if (e is XtreamException && e.statusCode == 503) {
         _noteEpgFailure(id, e);
-        return null;
+        return cachedFullEpg(channel);
       }
       try {
         final epg = await client.getShortEpg(sid, limit: 12);
@@ -1890,11 +1947,17 @@ class SessionController extends ChangeNotifier {
       } catch (e2) {
         debugPrint('sdtv: short EPG fallback failed for ${channel.name}: $e2');
         _noteEpgFailure(id, e2);
-        return null;
+        // Keep showing what we had; a failed refresh is not "no guide".
+        return cachedFullEpg(channel);
       }
     }
 
+    if (gen != _epgGen) return null; // source switched meanwhile
     if (id != 0) {
+      if (isLiveProvider) {
+        stored = EpgDiskCache.trim(stored, DateTime.now());
+        _epgDisk.put(stored);
+      }
       _fullEpgCache[id] = stored;
       _shortEpgCache[id] = stored;
     } else if (mockCatalog || useDemo) {
@@ -1911,11 +1974,54 @@ class SessionController extends ChangeNotifier {
     if (channels.isEmpty) return;
     final start = (focusIndex - 3).clamp(0, channels.length - 1);
     final end = (focusIndex + 8).clamp(0, channels.length - 1);
+    final now = DateTime.now();
     for (var i = start; i <= end; i++) {
       final ch = channels[i];
-      if (cachedFullEpg(ch) != null) continue;
+      if (!epgNeedsRefresh(cachedFullEpg(ch), now)) continue;
       unawaited(fetchFullEpg(ch));
     }
+  }
+
+  /// Most background guide fetches per launch.
+  static const _epgWarmCap = 200;
+
+  /// Refresh the guide the viewer is likely to look at, a little at a time:
+  /// ★ Favorites, then the last-watched channel's category, then the rest of
+  /// the category the guide opened on. Other categories load when opened.
+  Future<void> _warmGuide() async {
+    if (!isLiveProvider) return;
+    final gen = _epgGen;
+    final order = <LiveChannel>[];
+    final seen = <int>{};
+    void addAll(Iterable<LiveChannel> chans) {
+      for (final c in chans) {
+        if (c.streamId != 0 && seen.add(c.streamId)) order.add(c);
+      }
+    }
+
+    addAll(favoriteChannels);
+    final lastCat = lastPlayedChannel?.categoryId;
+    if (lastCat != null && lastCat.isNotEmpty) {
+      addAll(allChannels.where((c) => c.categoryId == lastCat));
+    }
+    addAll(channelsInCategory);
+
+    var fetched = 0;
+    for (final ch in order) {
+      if (gen != _epgGen || fetched >= _epgWarmCap) return;
+      if (!epgNeedsRefresh(cachedFullEpg(ch), DateTime.now())) continue;
+      // Leave the panel alone while video plays or after it said it is busy.
+      while (gen == _epgGen &&
+          (isWatchingExternal ||
+              (_epgPanelBusyUntil?.isAfter(DateTime.now()) ?? false))) {
+        await Future<void>.delayed(const Duration(seconds: 5));
+      }
+      if (gen != _epgGen) return;
+      await fetchFullEpg(ch);
+      fetched++;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+    if (fetched > 0) debugPrint('sdtv: guide warm fetched $fetched channels');
   }
 
   /// TiviMate-style mini guide OSD on mpv (channel + now + next).
@@ -2032,21 +2138,24 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Starred live channels in star order.
+  List<LiveChannel> get favoriteChannels {
+    // Preserve star order from prefs; resolve keys robustly (not map-by-key
+    // only — duplicate favoriteKey used to drop channels silently).
+    final out = <LiveChannel>[];
+    final seen = <String>{};
+    for (final k in _favoriteKeys) {
+      final ch = channelForFavoriteKey(k);
+      if (ch == null) continue;
+      if (!seen.add(ch.favoriteKey)) continue;
+      out.add(ch);
+    }
+    return out;
+  }
+
   List<LiveChannel> get channelsInCategory {
     final id = selectedCategoryId;
-    if (id == kFavoritesCategoryId) {
-      // Preserve star order from prefs; resolve keys robustly (not map-by-key
-      // only — duplicate favoriteKey used to drop channels silently).
-      final out = <LiveChannel>[];
-      final seen = <String>{};
-      for (final k in _favoriteKeys) {
-        final ch = channelForFavoriteKey(k);
-        if (ch == null) continue;
-        if (!seen.add(ch.favoriteKey)) continue;
-        out.add(ch);
-      }
-      return out;
-    }
+    if (id == kFavoritesCategoryId) return favoriteChannels;
     if (id == null) return allChannels;
     return allChannels.where((c) => c.categoryId == id).toList();
   }
@@ -2306,6 +2415,7 @@ class SessionController extends ChangeNotifier {
     }
     _reloadGuidePrefs();
     applyGuideLanding();
+    await _loadSavedGuide();
 
     if (save && credentials != null && !useDemo && !mockCatalog) {
       await _rememberSavedSource(SavedSource.xtream(credentials: credentials));
@@ -2313,6 +2423,7 @@ class SessionController extends ChangeNotifier {
 
     phase = SessionPhase.browse;
     notifyListeners();
+    unawaited(_warmGuide());
     unawaited(loadVodCatalog());
     unawaited(loadSeriesCatalog());
   }
@@ -3141,6 +3252,8 @@ class SessionController extends ChangeNotifier {
   void dispose() {
     _hudToastTimer?.cancel();
     _categoryOrderSave?.cancel();
+    _epgGen++;
+    unawaited(_epgDisk.close());
     unawaited(_pauseSub?.cancel());
     unawaited(_screensaver.dispose());
     if (_client is HttpXtreamClient) {
