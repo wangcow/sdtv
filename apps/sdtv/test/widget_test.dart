@@ -14,6 +14,7 @@ import 'package:sdtv/app.dart';
 import 'package:sdtv/services/screensaver_inhibitor.dart';
 import 'package:sdtv/services/settings_store.dart';
 import 'package:sdtv/state/session_controller.dart';
+import 'package:sdtv/services/display_prefs.dart';
 import 'package:sdtv/services/subtitle_prefs.dart';
 import 'package:sdtv/ui/widgets/vod_poster_tile.dart';
 
@@ -623,9 +624,13 @@ void main() {
       await _pastActivateCooldown(tester);
       _invoke(
         tester,
-        find.text('Exit sdtv').evaluate().isNotEmpty
-            ? find.text('Exit sdtv')
-            : find.text('About sdtv'),
+        // Any row on screen: the Settings list scrolls at 720p.
+        [
+          'Exit sdtv',
+          'Interface size',
+          'About sdtv',
+          'Sign out',
+        ].map(find.text).firstWhere((f) => f.evaluate().isNotEmpty).first,
         intent,
       );
       await tester.pump();
@@ -642,16 +647,27 @@ void main() {
       'Subtitle language',
       'Audio language',
       'Live TV picture',
-      'About sdtv',
-      'Sign out',
+      'Interface size',
     ]) {
       expect(find.text(row), findsOneWidget, reason: row);
     }
 
-    // Player → Subtitles: Off by default; A turns it on.
+    // Display → Interface size: Standard; A → Small, A → Standard.
     for (var i = 0; i < 2; i++) {
       await press(const DirectionalFocusIntent(TraversalDirection.down));
     }
+    expect(_focusedMenuRow(), 'Interface size');
+    expect(session.uiSize, UiSize.standard);
+    await press(const SdtvConfirmIntent());
+    await tester.pump();
+    expect(session.uiSize, UiSize.small);
+    expect(find.textContaining('Small ·'), findsOneWidget);
+    await press(const SdtvConfirmIntent());
+    await tester.pump();
+    expect(session.uiSize, UiSize.standard);
+
+    // Player → Subtitles: Off by default; A turns it on.
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
     expect(_focusedMenuRow(), 'Subtitles');
     expect(session.subtitleMode, SubtitleMode.off);
     await press(const SdtvConfirmIntent());
@@ -662,8 +678,14 @@ void main() {
     // Sign out: the first A only arms it.
     for (var i = 0; i < 5; i++) {
       await press(const DirectionalFocusIntent(TraversalDirection.down));
+      // Let the list scroll the selected row on screen.
+      await _pumpFor(tester, const Duration(milliseconds: 200));
     }
     expect(_focusedMenuRow(), 'Sign out');
+    expect(
+      tester.getBottomLeft(find.text('Sign out')).dy,
+      lessThan(tester.getSize(find.byType(Scaffold).last).height),
+    );
     await press(const SdtvConfirmIntent());
     expect(find.text('Press A again to sign out'), findsOneWidget);
     expect(session.phase, isNot(SessionPhase.login));

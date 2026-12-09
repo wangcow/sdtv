@@ -76,6 +76,10 @@ size Steam gives it (`SDTV_FULLSCREEN=0` in `sdtv.env` turns that off).
    size is chosen at launch.
 3. Leave **…** → **Performance** → **Scaling mode** on **Auto**.
 
+On screens taller than 800 px, sdtv scales its whole interface so it is
+the same size as on a 720p screen, drawn sharp at the screen's own
+resolution. **☰ → Settings → Interface size → Small** fits more on screen.
+
 ## Watching
 
 **A** on a channel, movie or episode opens it full screen in **mpv**, which

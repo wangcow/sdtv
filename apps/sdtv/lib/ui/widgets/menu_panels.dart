@@ -190,11 +190,14 @@ class SettingsPage extends StatelessWidget {
                             ),
                           ),
                         ),
-                      _Row(
-                        entry: entries[i],
-                        focused: i == selected,
-                        onTap: () => onTap(i),
-                        tall: true,
+                      _KeepVisible(
+                        active: i == selected,
+                        child: _Row(
+                          entry: entries[i],
+                          focused: i == selected,
+                          onTap: () => onTap(i),
+                          tall: true,
+                        ),
                       ),
                     ],
                   ],
@@ -218,6 +221,46 @@ class SettingsPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls the list so [child] is on screen while [active] (the row the
+/// pad has selected). Settings is taller than a 720p screen.
+class _KeepVisible extends StatefulWidget {
+  const _KeepVisible({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_KeepVisible> createState() => _KeepVisibleState();
+}
+
+class _KeepVisibleState extends State<_KeepVisible> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_KeepVisible old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _reveal();
+  }
+
+  void _reveal() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 120),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _Row extends StatelessWidget {

@@ -889,7 +889,8 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
   double _ratioFor(Size logical) {
     final forced = widget.capturePixelRatio;
     if (forced != null && forced > 0) return forced;
-    final dpr = View.of(context).devicePixelRatio;
+    // MediaQuery, not View: includes the interface scale (UiScale).
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     final longest = logical.longestSide * dpr;
     if (longest <= 1920 || longest <= 0) return dpr;
     return dpr * (1920 / longest);

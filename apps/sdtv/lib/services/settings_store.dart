@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sdtv_core/sdtv_core.dart';
 
 import 'saved_source.dart';
+import 'display_prefs.dart';
 import 'subtitle_prefs.dart';
 
 /// Local-only Xtream credentials + prefs. Never phones home.
@@ -22,31 +23,40 @@ class SettingsStore {
   static const _kHasSession = 'xtream.hasSession';
   static const _kUseM3u = 'playlist.useM3u';
   static const _kM3uUrl = 'playlist.m3uUrl';
+
   /// JSON map: scope → list of [LiveChannel.favoriteKey] strings.
   /// Legacy; new writes go to [_kUserLibrary].
   static const _kFavorites = 'favorites.v1';
+
   /// JSON map: scope → [UserLibrary] document (favorites, progress, watched).
   static const _kUserLibrary = 'user_library.v1';
+
   /// JSON map: scope → list of hidden category_id strings.
   static const _kHiddenCategories = 'hidden_categories.v1';
 
   /// Live category ids in the user's order (scope → ids).
   static const _kCategoryOrder = 'category_order.v1';
+
   /// JSON map: scope → { categoryId, favoriteKey, name }.
   static const _kLastPlayed = 'last_played.v1';
+
   /// JSON list of [SavedSource] maps.
   static const _kSavedSources = 'saved_sources.v1';
   static const _kActiveSourceId = 'saved_sources.activeId';
+
   /// JSON map: scope → { vodKey → seconds }.
   static const _kVodProgress = 'vod_progress.v1';
+
   /// JSON map: scope → list of watched movie / episode / series keys.
   static const _kVodWatched = 'vod_watched.v1';
+
   /// JSON map: scope → { section: live|movies, vodCategoryId }.
   static const _kGuideLanding = 'guide_landing.v1';
   static const _kSubtitleMode = 'player.subtitleMode';
   static const _kSubtitleLang = 'player.subtitleLang';
   static const _kAudioLang = 'player.audioLang';
   static const _kLivePicture = 'player.livePicture';
+  static const _kUiSize = 'display.uiSize';
 
   static String? _linuxDataHome() {
     final xdg = Platform.environment['XDG_DATA_HOME'];
@@ -118,6 +128,14 @@ class SettingsStore {
   Future<void> setLivePicture(LivePicture p) =>
       _prefs.setString(_kLivePicture, p.name);
 
+  /// Settings → Display → Interface size. Standard unless changed.
+  UiSize get uiSize => UiSize.values.firstWhere(
+    (m) => m.name == _prefs.getString(_kUiSize),
+    orElse: () => UiSize.standard,
+  );
+
+  Future<void> setUiSize(UiSize s) => _prefs.setString(_kUiSize, s.name);
+
   bool get useDemo => _prefs.getBool(_kUseDemo) ?? true;
 
   bool get useM3u => _prefs.getBool(_kUseM3u) ?? false;
@@ -140,11 +158,7 @@ class SettingsStore {
         pass.isEmpty) {
       return null;
     }
-    return XtreamCredentials(
-      baseUrl: base,
-      username: user,
-      password: pass,
-    );
+    return XtreamCredentials(baseUrl: base, username: user, password: pass);
   }
 
   Future<void> saveSession({
@@ -332,9 +346,15 @@ class SettingsStore {
 
   UserLibrary _legacyLibrary(String scope) {
     return UserLibrary(
-      favorites: List<String>.from(_stringListMap(_kFavorites)[scope] ?? const []),
-      progressSeconds: Map<String, int>.from(_vodProgressRoot()[scope] ?? const {}),
-      watchedKeys: List<String>.from(_stringListMap(_kVodWatched)[scope] ?? const []),
+      favorites: List<String>.from(
+        _stringListMap(_kFavorites)[scope] ?? const [],
+      ),
+      progressSeconds: Map<String, int>.from(
+        _vodProgressRoot()[scope] ?? const {},
+      ),
+      watchedKeys: List<String>.from(
+        _stringListMap(_kVodWatched)[scope] ?? const [],
+      ),
       seriesResume: _legacySeriesResume(scope),
     );
   }

@@ -7,6 +7,7 @@ import 'package:sdtv_core/sdtv_core.dart';
 import 'package:sdtv_input/sdtv_input.dart';
 
 import '../build_info.dart';
+import '../services/display_prefs.dart';
 import '../services/saved_source.dart';
 import '../services/subtitle_prefs.dart';
 import '../state/session_controller.dart';
@@ -88,6 +89,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   int _episodeIndex = 0;
   int _menuIndex = 0;
   int _manageIndex = 0;
+
   /// Search page cursor: row (Live / Movies / TV Shows / Categories) and
   /// the column last used in each row.
   int _searchRow = 0;
@@ -111,7 +113,6 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   DateTime? _lastNavAt;
   // Allow accelerated hold-scroll from the joystick reader (~40ms + bursts).
   static const _navCooldown = Duration(milliseconds: 28);
-
 
   /// Fixed row height so scroll offset matches the selected tile (highlight stays on-screen).
   static const _rowExtent = 78.0;
@@ -193,6 +194,16 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         subtitle: hidden == 0
             ? 'Reorder or hide Live, Movies and TV Shows categories'
             : 'Reorder or hide · $hidden hidden',
+      ),
+      MenuEntry(
+        'ui_size',
+        Icons.format_size_rounded,
+        'Interface size',
+        section: 'Display',
+        subtitle: switch (session.uiSize) {
+          UiSize.standard => 'Standard · Small fits more on screen',
+          UiSize.small => 'Small · more channels and rows on screen',
+        },
       ),
       MenuEntry(
         'subtitles',
@@ -1932,6 +1943,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         await session.nextAudioLanguage();
       case 'live_picture':
         await session.toggleLivePicture();
+      case 'ui_size':
+        await session.nextUiSize();
       case 'about':
         setState(() => _aboutOpen = true);
       case 'signout':
@@ -2003,7 +2016,9 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Hidden: $name · Settings → Manage categories to restore'),
+        content: Text(
+          'Hidden: $name · Settings → Manage categories to restore',
+        ),
         duration: const Duration(seconds: 3),
       ),
     );
@@ -3216,7 +3231,9 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                                                 .trim()
                                           : cats[i].categoryName,
                                       count: isFavCat && favN > 0 ? favN : null,
-                                      icon: isFavCat ? Icons.star_rounded : null,
+                                      icon: isFavCat
+                                          ? Icons.star_rounded
+                                          : null,
                                       selected: focused,
                                       dimSelected: selected && !focused,
                                       onTap: () {
@@ -3335,7 +3352,11 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                     entries: _menuEntries,
                     selected: _menuIndex.clamp(0, _menuEntries.length - 1),
                     accountLine:
-                        '$user  ·  ${session.useDemo ? 'Demo' : session.useM3u ? 'M3U' : 'Xtream'}',
+                        '$user  ·  ${session.useDemo
+                            ? 'Demo'
+                            : session.useM3u
+                            ? 'M3U'
+                            : 'Xtream'}',
                     onTap: (i) => _runMenuAction(_menuEntries[i].id),
                     onDismiss: () => setState(() => _menuOpen = false),
                   ),
@@ -3855,7 +3876,9 @@ class _CategoryRow extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleSmall?.copyWith(
-                  color: fg.withValues(alpha: selected || dimSelected ? 1 : 0.8),
+                  color: fg.withValues(
+                    alpha: selected || dimSelected ? 1 : 0.8,
+                  ),
                   fontWeight: selected || dimSelected
                       ? FontWeight.w700
                       : FontWeight.w500,

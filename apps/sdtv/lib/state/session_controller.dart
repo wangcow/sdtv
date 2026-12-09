@@ -7,6 +7,7 @@ import 'package:sdtv_player/sdtv_player.dart';
 
 import '../services/mock_client_factory.dart';
 import '../services/artwork_cache.dart';
+import '../services/display_prefs.dart';
 import '../services/epg_disk_cache.dart';
 import '../services/open_external_url.dart';
 import '../services/saved_source.dart';
@@ -84,6 +85,7 @@ class SessionController extends ChangeNotifier {
     await externalMpv.setPaused(true);
     notifyListeners();
   }
+
   StreamSubscription<({String name, Object? value})>? _pauseSub;
   bool _screensaverHeld = false;
 
@@ -167,6 +169,15 @@ class SessionController extends ChangeNotifier {
 
   SubtitleLanguage? get audioLanguage => _settings.audioLanguage;
   LivePicture get livePicture => _settings.livePicture;
+
+  /// Settings → Display: how big the interface is drawn.
+  UiSize get uiSize => _settings.uiSize;
+
+  /// Settings → Display: Standard ↔ Small.
+  Future<void> nextUiSize() async {
+    await _settings.setUiSize(uiSize.next);
+    notifyListeners();
+  }
 
   void _applySubtitlePrefs() {
     externalMpv.userConf =
@@ -494,7 +505,6 @@ class SessionController extends ChangeNotifier {
   void _reloadHiddenCategories() {
     _hiddenCategoryIds = _settings.hiddenCategoryIds(prefsScope).toSet();
   }
-
 
   /// Last played (restored on connect for this [prefsScope]).
   String? lastPlayedCategoryId;
@@ -1035,7 +1045,11 @@ class SessionController extends ChangeNotifier {
         final ch = nowPlaying;
         if (await _reloadLiveEdge()) {
           unawaited(
-            showMiniGuide(channel: ch, channelLineFirst: false, durationMs: 3500),
+            showMiniGuide(
+              channel: ch,
+              channelLineFirst: false,
+              durationMs: 3500,
+            ),
           );
         } else if (isWatchingExternal) {
           await _openStallMenu();

@@ -632,23 +632,39 @@ class _ChromeIconButton extends StatelessWidget {
   }
 }
 
-/// Rounds its child's height up to a whole pixel.
+/// Rounds its child's height up to a whole screen pixel.
 ///
 /// A band is captured into a bitmap of whole pixel rows. Text lays out at
 /// fractional heights (219.15 on a Deck), so the bitmap's last row was only
 /// partly covered by the band's scrim: a one-pixel line of video showed
 /// through at the screen's bottom edge. The scrim behind this box now covers
-/// every row.
+/// every row. Screen pixels, not layout units: with the interface scaled
+/// (UiScale) one unit is 1.5 pixels on a 1080p TV.
 class WholePixelHeight extends SingleChildRenderObjectWidget {
   const WholePixelHeight({super.key, super.child});
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderWholePixelHeight();
+      RenderWholePixelHeight(MediaQuery.devicePixelRatioOf(context));
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderWholePixelHeight renderObject,
+  ) {
+    renderObject.pixelRatio = MediaQuery.devicePixelRatioOf(context);
+  }
 }
 
-class _RenderWholePixelHeight extends RenderShiftedBox {
-  _RenderWholePixelHeight() : super(null);
+class RenderWholePixelHeight extends RenderShiftedBox {
+  RenderWholePixelHeight(this._pixelRatio) : super(null);
+
+  double _pixelRatio;
+  set pixelRatio(double v) {
+    if (v == _pixelRatio) return;
+    _pixelRatio = v;
+    markNeedsLayout();
+  }
 
   @override
   void performLayout() {
@@ -659,8 +675,8 @@ class _RenderWholePixelHeight extends RenderShiftedBox {
     }
     c.layout(constraints, parentUsesSize: true);
     (c.parentData! as BoxParentData).offset = Offset.zero;
-    size = constraints.constrain(
-      Size(c.size.width, (c.size.height - 1e-6).ceilToDouble()),
-    );
+    final r = _pixelRatio > 0 ? _pixelRatio : 1.0;
+    final px = (c.size.height * r - 1e-6).ceilToDouble();
+    size = constraints.constrain(Size(c.size.width, px / r));
   }
 }

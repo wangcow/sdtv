@@ -6,6 +6,7 @@ import 'package:sdtv_input/sdtv_input.dart';
 import 'state/session_controller.dart';
 import 'theme.dart';
 import 'ui/live_browse_page.dart';
+import 'ui/ui_scale.dart';
 import 'ui/login_page.dart';
 
 class SdtvApp extends StatefulWidget {
@@ -67,6 +68,8 @@ class _SdtvAppState extends State<SdtvApp> {
         title: 'sdtv',
         debugShowCheckedModeBanner: false,
         theme: sdtvDarkTheme,
+        builder: (context, child) =>
+            UiScale(size: widget.session.uiSize, child: child!),
         home: _home(),
       ),
     );
