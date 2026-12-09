@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../../services/artwork_cache.dart';
 import '../../state/home_rows.dart';
@@ -84,7 +85,7 @@ class HomePane extends StatelessWidget {
         // Every row built (there are ~10; their posters stay lazy), so the
         // cursor's row can always scroll itself into view, even on a jump
         // (B to the top row) from far below.
-        cacheExtent: 6000,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(6000),
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         itemCount: rows.length,
         itemBuilder: (context, r) {
