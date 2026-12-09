@@ -12,6 +12,7 @@ import '../services/open_external_url.dart';
 import '../services/saved_source.dart';
 import '../services/screensaver_inhibitor.dart';
 import '../services/settings_store.dart';
+import '../services/sleep_watcher.dart';
 import '../services/subtitle_prefs.dart';
 import 'hud_toast.dart';
 import 'watch_menu.dart';
@@ -39,11 +40,14 @@ class SessionController extends ChangeNotifier {
     EpgDiskCache? epgDisk,
     ExternalMpvLauncher? externalMpv,
     ScreenSaverInhibitor? screensaver,
+    SleepWatcher? sleep,
   }) : _settings = settings,
        artwork = artwork ?? ArtworkCache(),
        _epgDisk = epgDisk ?? EpgDiskCache(),
        externalMpv = externalMpv ?? ExternalMpvLauncher(),
-       _screensaver = screensaver ?? ScreenSaverInhibitor.platform() {
+       _screensaver = screensaver ?? ScreenSaverInhibitor.platform(),
+       _sleep = sleep ?? SleepWatcher.platform() {
+    _sleep.onSleep = onSystemSleep;
     _applySubtitlePrefs();
     this.externalMpv.onPlaybackError = _showPlaybackErrorMenu;
     this.externalMpv.onToast = _showHudToast;
@@ -53,6 +57,33 @@ class SessionController extends ChangeNotifier {
   }
 
   final ScreenSaverInhibitor _screensaver;
+  final SleepWatcher _sleep;
+
+  /// Paused because the machine went to sleep mid-playback.
+  bool _pausedForSleep = false;
+
+  /// Sleep (TV off → HDMI-CEC standby on a docked Deck): pause before the
+  /// machine stops, and stay paused after waking. Nothing plays until the
+  /// viewer presses Play; on live that reconnects fresh at the live edge, so
+  /// no stale buffer plays (through the Deck's speakers while the TV
+  /// reconnects) and no dead connection shows as a failed stream.
+  @visibleForTesting
+  Future<void> onSystemSleep(bool goingToSleep) async {
+    if (!isWatchingExternal) return;
+    if (goingToSleep) {
+      _pausedForSleep = true;
+      _stallSince = null;
+      await externalMpv.setPaused(true);
+      return;
+    }
+    if (!_pausedForSleep) return;
+    _pausedForSleep = false;
+    _stallSince = null;
+    _lastStallPos = null;
+    _sawPlaybackClock = false;
+    await externalMpv.setPaused(true);
+    notifyListeners();
+  }
   StreamSubscription<({String name, Object? value})>? _pauseSub;
   bool _screensaverHeld = false;
 
@@ -3324,6 +3355,7 @@ class SessionController extends ChangeNotifier {
     unawaited(_epgDisk.close());
     unawaited(_pauseSub?.cancel());
     unawaited(_screensaver.dispose());
+    unawaited(_sleep.dispose());
     if (_client is HttpXtreamClient) {
       (_client as HttpXtreamClient).close();
     }

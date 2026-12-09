@@ -86,6 +86,14 @@ back to the guide. The full button map is in [CONTROLLER.md](CONTROLLER.md).
 mpv from **Discover** is the Flathub app `io.mpv.Mpv`. That is a Flatpak,
 not `/usr/bin/mpv`, which is normal: sdtv finds either.
 
+## Sleep and the TV
+
+Turning a docked TV off usually puts the Deck to sleep (HDMI-CEC). sdtv
+pauses whatever is playing just before it sleeps and stays paused when the
+Deck wakes, so nothing plays while the TV reconnects. Press **A** on Play
+to carry on: a live channel reconnects at the live point; a movie or
+episode continues where it paused.
+
 ## Connecting to your provider
 
 **Connect to provider** asks for:
