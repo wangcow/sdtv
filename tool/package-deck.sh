@@ -35,6 +35,10 @@ SDTV_BUILD="${SDTV_BUILD}-$(date -u +%Y%m%d-%H%M)"
 export SDTV_BUILD
 echo "Building release… (SDTV_BUILD=${SDTV_BUILD})"
 cd "${ROOT}/apps/sdtv"
+# CMake caches pkg-config results as versioned Homebrew Cellar paths; after a
+# `brew upgrade` those folders are gone and the generate step fails. Rerun
+# pkg-config each build (only the small runner reconfigures).
+rm -f build/linux/x64/release/CMakeCache.txt
 flutter build linux --release --dart-define="SDTV_BUILD=${SDTV_BUILD}"
 
 BUNDLE="${ROOT}/apps/sdtv/build/linux/x64/release/bundle"
