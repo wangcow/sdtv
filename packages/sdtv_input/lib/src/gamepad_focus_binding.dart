@@ -142,12 +142,17 @@ class _SdtvGamepadBindingState extends State<SdtvGamepadBinding>
     // must type into it (the login form's URL needs "m" and "/").
     final editing = typing || SdtvTextFocusRegistry.primaryIsEditableText;
 
-    // OSK / IME: A and Enter type or commit a glyph — do not play the
-    // first search hit. Swallow confirm aliases; let letters reach the field.
+    // OSK / IME: A types or commits a glyph — do not play the first search
+    // hit. Enter goes to the field itself (not to confirm), so a box can
+    // submit on the Steam keyboard's Enter; one that must not (search) eats
+    // it in its own onKeyEvent.
     if (typing &&
         (k == LogicalKeyboardKey.enter ||
-            k == LogicalKeyboardKey.numpadEnter ||
-            k == LogicalKeyboardKey.select ||
+            k == LogicalKeyboardKey.numpadEnter)) {
+      return false;
+    }
+    if (typing &&
+        (k == LogicalKeyboardKey.select ||
             k == LogicalKeyboardKey.gameButtonA)) {
       return true;
     }

@@ -854,6 +854,21 @@ void main() {
     expect(_focusedMenuRow(), 'OMDb key');
     expect(find.text('Set · ••••1234 · works'), findsOneWidget);
 
+    // The Steam keyboard's Enter saves too: sdtv leaves the key to the box
+    // (not "handled"), and Linux turns it into the box's submit.
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    expect(_focusedMenuRow(), 'TMDB key (optional)');
+    await press(const SdtvConfirmIntent());
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'tmdb5678');
+    expect(await tester.sendKeyEvent(LogicalKeyboardKey.enter), isFalse);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(find.text('Paste or type the key'), findsNothing);
+    expect(session.tmdbKey, 'tmdb5678');
+    expect(_focusedMenuRow(), 'TMDB key (optional)');
+
     await press(const SdtvPageDownIntent());
     expect(_focusedMenuRow(), 'About sdtv');
     // ← on a row with no value: back to the section list.

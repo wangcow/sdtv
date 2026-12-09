@@ -52,8 +52,9 @@ void main() {
     expect(SdtvButtonMap.summary, contains('volume'));
   });
 
-  testWidgets('letter and Enter shortcuts do not fire while typing',
-      (tester) async {
+  testWidgets('letter and Enter shortcuts do not fire while typing', (
+    tester,
+  ) async {
     var confirmed = 0;
     var muted = 0;
     var favored = 0;
@@ -72,9 +73,7 @@ void main() {
           onFavorite: () => favored++,
           child: Focus(
             focusNode: host,
-            child: Scaffold(
-              body: TextField(focusNode: field),
-            ),
+            child: Scaffold(body: TextField(focusNode: field)),
           ),
         ),
       ),
@@ -101,5 +100,38 @@ void main() {
     await tester.pump();
     expect(confirmed, 1);
     expect(muted, 1);
+  });
+
+  testWidgets('Enter in a registered field is left for the field to submit', (
+    tester,
+  ) async {
+    var confirmed = 0;
+    final field = FocusNode();
+    addTearDown(field.dispose);
+    SdtvTextFocusRegistry.register(field);
+    addTearDown(() => SdtvTextFocusRegistry.unregister(field));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        // Mounted at the app root on the Deck: it sees every key.
+        home: SdtvGamepadBinding(
+          enabled: false,
+          child: SdtvInputScope(
+            onConfirm: () => confirmed++,
+            child: Scaffold(body: TextField(focusNode: field)),
+          ),
+        ),
+      ),
+    );
+    field.requestFocus();
+    await tester.pump();
+
+    // The Steam keyboard's Enter. Reported "handled", Linux never turns it
+    // into the field's submit (onSubmitted); so it must stay unhandled,
+    // and the guide's confirm must not fire either.
+    final handled = await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(handled, isFalse);
+    expect(confirmed, 0);
   });
 }

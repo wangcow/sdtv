@@ -358,6 +358,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     _mpvKeys = session.externalMpv.keyPresses.listen(_onMpvKey);
     _searchCtrl.addListener(_onSearchQueryChanged);
     SdtvTextFocusRegistry.register(_searchFocus);
+    // The Ratings key box: the Steam keyboard's Enter submits it.
+    SdtvTextFocusRegistry.register(_keyFocus);
     _searchFocus.onKeyEvent = (node, event) {
       if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
         return KeyEventResult.ignored;
@@ -480,6 +482,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     session.removeListener(_onSession);
     _searchCtrl.removeListener(_onSearchQueryChanged);
     SdtvTextFocusRegistry.unregister(_searchFocus);
+    SdtvTextFocusRegistry.unregister(_keyFocus);
     _searchCtrl.dispose();
     _keyCtrl.dispose();
     _keyFocus.dispose();
