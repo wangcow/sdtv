@@ -65,14 +65,15 @@ Channels that are actually 720p will still look soft when the window correctly f
 ### Blocky text or spinner on the TV
 
 Jagged edges with a dark outline round the guide's text mean Steam is
-stretching a small sdtv window up to the TV with a sharpening filter.
-sdtv draws its text smoothly; the stretch is Steam's.
+stretching a small sdtv window up to the TV. sdtv draws its text smoothly;
+the stretch is Steam's.
 
-1. **STEAM** → sdtv → **Properties** → **General** → resolution: **Native**,
-   then quit sdtv and open it again while docked.
-2. While sdtv runs: **…** (Quick Access) → **Performance** → **Scaling
-   Filter**: **Linear**, not Sharp, Nearest or FSR. Turn off the per-game
-   profile there if it keeps coming back.
+1. Check: **☰ → Settings → About sdtv** shows *drawn at W×H*. On a 1080p TV
+   it should read 1920×1080; 1280×800 means it is being stretched.
+2. **STEAM** → sdtv → **Properties** → **General** → resolution (external
+   display): **Native**. Quit sdtv and open it again **while docked**; the
+   size is chosen at launch.
+3. Leave **…** → **Performance** → **Scaling mode** on **Auto**.
 
 ## Watching
 

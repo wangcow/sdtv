@@ -214,7 +214,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         Icons.info_outline_rounded,
         'About sdtv',
         section: 'About',
-        subtitle: SdtvBuildInfo.label,
+        subtitle: '${SdtvBuildInfo.label} · drawn at $_drawnSize',
       ),
       MenuEntry(
         'signout',
@@ -228,6 +228,13 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   SessionController get session => widget.session;
+
+  /// Size sdtv is drawn at, in screen pixels. Below the TV's own size
+  /// (e.g. 1280×800 on a 1080p TV) Steam stretches it and text looks blocky.
+  String get _drawnSize {
+    final size = View.of(context).physicalSize;
+    return '${size.width.round()}×${size.height.round()}';
+  }
 
   bool get _isLive => session.guideSection == GuideSection.live;
   bool get _isMovies => session.guideSection == GuideSection.movies;
