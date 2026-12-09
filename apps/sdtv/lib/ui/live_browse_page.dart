@@ -256,7 +256,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
           LastChannelButton.view =>
             'View flips to the last channel while watching live',
           LastChannelButton.y =>
-            'Y flips channels; star from the overlay\'s Favourite button',
+            'Y flips to the last channel while watching live',
           LastChannelButton.x => 'X flips channels; mute from the ☰ menu',
         },
       ),
@@ -3516,6 +3516,9 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       onSearch: _openSearch,
       onFavorite: () {
         if (_padIsLastChannel(LastChannelButton.y)) return;
+        // Watching, Y never stars: it was too easy to hit by mistake. The
+        // overlay's Favourite button does it.
+        if (session.isWatchingExternal) return;
         unawaited(_toggleFavorite());
       },
       onView: () {

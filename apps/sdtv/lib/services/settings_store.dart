@@ -146,7 +146,7 @@ class SettingsStore {
   RecentChannelsStyle get recentChannelsStyle =>
       RecentChannelsStyle.values.firstWhere(
         (m) => m.name == _prefs.getString(_kRecentStyle),
-        orElse: () => RecentChannelsStyle.button,
+        orElse: () => RecentChannelsStyle.always,
       );
 
   Future<void> setRecentChannelsStyle(RecentChannelsStyle s) =>
@@ -155,7 +155,7 @@ class SettingsStore {
   LastChannelButton get lastChannelButton =>
       LastChannelButton.values.firstWhere(
         (m) => m.name == _prefs.getString(_kLastChannelButton),
-        orElse: () => LastChannelButton.view,
+        orElse: () => LastChannelButton.y,
       );
 
   Future<void> setLastChannelButton(LastChannelButton b) =>

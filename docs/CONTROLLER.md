@@ -65,7 +65,7 @@ On the Deck, Steam can inject a key (Esc for B) alongside a pad press. sdtv igno
 
 ### Favorites
 
-- **Live:** **Y** (or **F**) stars the focused channel. Y again asks **Keep / Remove**. While a *live* channel is playing, Y still stars that channel.
+- **Live:** **Y** (or **F**) stars the focused channel. Y again asks **Keep / Remove**. While anything is playing, Y does not star (too easy to hit by mistake): use the overlay's **Favourite** button.
 - **Movies / TV Shows:** star only from the **title landing** — **Add to Favorites** / **Remove from Favorites** (or **Y** on that page). Y while a movie or episode is playing does nothing.
 - **★ Favorites** is pinned at the top of Live, Movies, and TV Shows category lists. A gold star on the poster marks a favorite; a green check and a dimmed poster mean watched.
 - Stars, resume positions, and watched movies, episodes, and shows are one local `UserLibrary` document per playlist/panel. Each spot and watched flag has a timestamp so a future paid Wangcow Continuity host can merge them across signed-in devices (phone, TV, Deck). That sync is not built yet. See [LIBRARY.md](LIBRARY.md).
@@ -118,22 +118,22 @@ The Flutter HUD starts visible, then hides. **← / →** or **A** brings it bac
 | Action | When | Deck / Xbox |
 |--------|------|-------------|
 | Show HUD | Hidden | ← / → or A |
-| Move chrome | HUD visible | ← / → along the buttons. Live: Prev ch · Play · Next ch · **Last ch** (flips to the channel watched before this one) · **Recent** (when Settings → Recent channels is *Recent button*) · CC · Audio · Favourite · Guide. Movies / episodes: −10s · Play · +10s · **Next ep** (shows) · CC · Audio · Back |
+| Move chrome | HUD visible | ← / → along the buttons. Live: Prev ch · Play · Next ch · **Last ch** (flips to the channel watched before this one) · **Recent** (when Settings → Player → Recent channels is *Recent button*) · CC · Audio · Favourite · Guide. Movies / episodes: −10s · Play · +10s · **Next ep** (shows) · CC · Audio · Back |
 | Scrubber | VOD HUD | ↑ focuses the bar · ← / → seeks · ↓ leaves it |
 | Channel − / + | Live | LB / RB, or the Prev / Next ch buttons |
 | Seek ±10s | Movie / episode | LB / RB |
-| Volume − / + | Live (HUD up or not); titles with the HUD hidden | ↑ / ↓ |
+| Volume − / + | Live (HUD up or not; with the recent strip up, ↑ goes into it instead); titles with the HUD hidden | ↑ / ↓ |
 | Play / pause | HUD visible, Play focused | A (live unpause reloads the live edge) |
 | Focus Back | HUD visible | B |
 | Quit to guide | HUD hidden, or Back focused | B |
 | Subs / audio / mute | Any time | ☰ opens the text menu (pauses). B or ☰ closes it and keeps playing |
 | Mute | Any time | X (unless X is the previous-channel button) |
-| Previous channel | Live | **View** by default (Settings → Player → *Previous channel button*: View, Y or X). Press again to flip back |
-| Recent channels | Live, HUD visible | *Recent button*: Recent opens the strip. *Always shown*: the strip sits above the buttons and ↑ goes into it. ← / → picks, A switches, ↓ or B goes back to the buttons |
+| Previous channel | Live | **Y** by default (Settings → Player → *Previous channel button*: Y, View or X). It flips between this channel and the one before; press again to flip back. It doesn't step through older ones: use Recent for those |
+| Recent channels | Live, HUD visible | *Always shown* (default): the strip sits above the buttons and ↑ goes into it. *Recent button*: Recent opens the strip. ← / → picks, A switches, ↓ or B goes back to the buttons |
 
 Zap walks the **current list** (★ Favorites or the category you played from). Last ch and Recent can reach any category; LB / RB then walk that channel's list.
 
-**Channel history.** sdtv keeps the last 10 live channels per provider, on this device, across restarts. A channel you pick (guide, Last ch, Recent) counts at once; one reached with LB / RB counts after 10 seconds, so zapping past channels doesn't fill it. When View is the previous-channel button it still opens the menu everywhere but live TV; when Y or X is, star the channel with the HUD's Favourite button and mute from the ☰ menu.
+**Channel history.** sdtv keeps the last 10 live channels per provider, on this device, across restarts. A channel you pick (guide, Last ch, Recent) counts at once; one reached with LB / RB counts after 10 seconds, so zapping past channels doesn't fill it. View opens the menu everywhere but live TV unless it is the previous-channel button. When X is, mute from the ☰ menu.
 
 ### TV Guide (Live right pane)
 

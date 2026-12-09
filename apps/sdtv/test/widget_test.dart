@@ -461,19 +461,25 @@ void main() {
       a.favoriteKey,
     ]);
 
-    // View (the default previous-channel button) flips back…
+    // Y (the default previous-channel button) flips back, and stars
+    // nothing…
+    final favs = session.favoriteChannels.length;
     await _pastActivateCooldown(tester);
-    _invoke(tester, find.byType(Scaffold).last, const SdtvViewIntent());
+    _invoke(tester, find.byType(Scaffold).last, const SdtvFavoriteIntent());
     await _pumpFor(tester, const Duration(milliseconds: 300));
     expect(session.nowPlaying?.favoriteKey, a.favoriteKey);
+    expect(session.favoriteChannels.length, favs);
     // … and LB/RB now step through a's category.
     await _pastActivateCooldown(tester);
     await session.watchChannelAdjacent(1);
     expect(session.nowPlaying?.categoryId, a.categoryId);
 
-    // Set to X: X flips (instead of muting).
-    await session.stepLastChannelButton(2);
+    // Set to X: X flips (instead of muting), and Y still stars nothing.
+    await session.stepLastChannelButton(1);
     expect(session.lastChannelButton, LastChannelButton.x);
+    _invoke(tester, find.byType(Scaffold).last, const SdtvFavoriteIntent());
+    await tester.pump();
+    expect(session.favoriteChannels.length, favs);
     final before = session.nowPlaying!.favoriteKey;
     final last = session.lastChannel!.favoriteKey;
     await _pastActivateCooldown(tester);
@@ -481,6 +487,33 @@ void main() {
     await _pumpFor(tester, const Duration(milliseconds: 300));
     expect(session.nowPlaying?.favoriteKey, last);
     expect(session.lastChannel?.favoriteKey, before);
+
+    mpv.finish();
+    await _pumpFor(tester, const Duration(seconds: 6));
+  });
+
+  testWidgets('Y flips between two channels, never older ones', (tester) async {
+    await _useWideSurface(tester);
+    final mpv = _PlayingMpv();
+    final session = await _pumpDemo(tester, mpv: mpv);
+    final chans = session.allChannels.take(3).toList();
+    unawaited(session.watchChannel(chans[0]));
+    await tester.pump();
+    for (final c in chans.skip(1)) {
+      await _pastActivateCooldown(tester);
+      await session.watchJumpTo(c);
+    }
+    expect(session.recentChannels.length, 2); // older one kept for Recent
+
+    final seen = <String>[];
+    for (var i = 0; i < 4; i++) {
+      await _pastActivateCooldown(tester);
+      _invoke(tester, find.byType(Scaffold).last, const SdtvFavoriteIntent());
+      await _pumpFor(tester, const Duration(milliseconds: 300));
+      seen.add(session.nowPlaying!.favoriteKey);
+    }
+    final b = chans[1].favoriteKey, c = chans[2].favoriteKey;
+    expect(seen, [b, c, b, c]);
 
     mpv.finish();
     await _pumpFor(tester, const Duration(seconds: 6));
@@ -516,6 +549,8 @@ void main() {
     final mpv = _PlayingMpv();
     final session = await _pumpDemo(tester, mpv: mpv);
     final chans = session.channelsInCategory;
+    expect(session.recentChannelsStyle, RecentChannelsStyle.always);
+    await session.nextRecentChannelsStyle(); // Recent button
     unawaited(session.watchChannel(chans[0]));
     await tester.pump();
     await session.watchJumpTo(chans[1]);

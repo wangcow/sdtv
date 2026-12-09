@@ -1,10 +1,10 @@
 /// Settings → Player → Recent channels: how the live overlay shows the
 /// channels watched lately.
 enum RecentChannelsStyle {
-  /// A Recent button on the overlay opens the strip (lighter overlay).
+  /// A Recent button on the overlay opens the strip (smaller overlay).
   button('Recent button'),
 
-  /// The strip sits above the buttons whenever the overlay is up.
+  /// The strip sits above the buttons whenever the overlay is up. Default.
   always('Always shown');
 
   const RecentChannelsStyle(this.label);
@@ -20,7 +20,8 @@ enum LastChannelButton {
   /// View (left of the Deck's screen; otherwise a second ☰).
   view('View'),
 
-  /// Y (then starring is on the overlay's Favorite button only).
+  /// Y, the default. Y never stars while watching anyway (too easy to hit
+  /// by mistake); the overlay's Favorite button does.
   y('Y'),
 
   /// X (then mute is in the ☰ watch menu only).
