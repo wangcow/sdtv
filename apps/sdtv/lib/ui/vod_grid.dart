@@ -6,8 +6,8 @@ const kVodGridSpacing = 10.0;
 const kVodGridMinTileWidth = 132.0;
 const kVodGridMinCols = 3;
 
-/// 7 across the guide's poster pane at 720p (the TV and the Deck alike).
-const kVodGridMaxCols = 7;
+/// 6 across the guide's poster pane at 720p (the TV and the Deck alike).
+const kVodGridMaxCols = 6;
 
 /// Poster box (width / height). Title sits under this, not inside it.
 const kVodPosterAspect = 2 / 3;

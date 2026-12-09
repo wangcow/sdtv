@@ -6,9 +6,9 @@ void main() {
     test('clamps to 3–5 on typical Deck / TV widths', () {
       expect(vodGridCrossAxisCount(400), 3);
       expect(vodGridCrossAxisCount(720), inInclusiveRange(3, 5));
-      expect(vodGridCrossAxisCount(1600), 7);
-      // The poster pane at 720p (1280 − categories): 7 across.
-      expect(vodGridCrossAxisCount(1029), 7);
+      expect(vodGridCrossAxisCount(1600), 6);
+      // The poster pane at 720p (1280 − categories): 6 across.
+      expect(vodGridCrossAxisCount(1029), 6);
     });
   });
 
