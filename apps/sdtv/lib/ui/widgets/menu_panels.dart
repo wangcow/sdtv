@@ -178,11 +178,19 @@ class SettingsPage extends StatelessWidget {
     required this.entries,
     required this.selected,
     required this.onTap,
+    this.inRows = true,
+    this.onTapSection,
   });
 
   final List<MenuEntry> entries;
   final int selected;
   final ValueChanged<int> onTap;
+
+  /// The pad is in the rows; false: in the section list on the left.
+  final bool inRows;
+
+  /// Mouse / touch on a section name (its first row's index).
+  final ValueChanged<int>? onTapSection;
 
   @override
   Widget build(BuildContext context) {
@@ -228,7 +236,8 @@ class SettingsPage extends StatelessWidget {
                         _SectionTab(
                           title: sec.title,
                           selected: identical(sec, current),
-                          onTap: () => onTap(sec.first),
+                          focused: identical(sec, current) && !inRows,
+                          onTap: () => (onTapSection ?? onTap)(sec.first),
                         ),
                     ],
                   ),
@@ -263,7 +272,7 @@ class SettingsPage extends StatelessWidget {
                               active: i == selected,
                               child: _SettingRow(
                                 entry: entries[i],
-                                focused: i == selected,
+                                focused: inRows && i == selected,
                                 onTap: () => onTap(i),
                               ),
                             ),
@@ -281,7 +290,9 @@ class SettingsPage extends StatelessWidget {
             color: scheme.surfaceContainerLow,
             alignment: Alignment.centerLeft,
             child: Text(
-              '↑↓ move  ·  ←→ change  ·  A select  ·  LB/RB section  ·  B back',
+              inRows
+                  ? '↑↓ move  ·  ←→ change  ·  A select  ·  B sections'
+                  : '↑↓ section  ·  A / → open  ·  B close',
               style: theme.textTheme.labelMedium?.copyWith(
                 color: scheme.onSurface.withValues(alpha: 0.6),
               ),
@@ -298,11 +309,17 @@ class _SectionTab extends StatelessWidget {
   const _SectionTab({
     required this.title,
     required this.selected,
+    required this.focused,
     required this.onTap,
   });
 
   final String title;
+
+  /// The section shown on the right.
   final bool selected;
+
+  /// The pad is on this section name.
+  final bool focused;
   final VoidCallback onTap;
 
   @override
@@ -315,7 +332,9 @@ class _SectionTab extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: selected
+          color: focused
+              ? scheme.primary
+              : selected
               ? scheme.primary.withValues(alpha: 0.16)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
@@ -329,7 +348,9 @@ class _SectionTab extends StatelessWidget {
         child: Text(
           title,
           style: theme.textTheme.titleMedium?.copyWith(
-            color: selected
+            color: focused
+                ? scheme.onPrimary
+                : selected
                 ? scheme.onSurface
                 : scheme.onSurface.withValues(alpha: 0.6),
             fontWeight: selected ? FontWeight.w800 : FontWeight.w600,

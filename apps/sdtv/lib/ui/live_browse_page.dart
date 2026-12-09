@@ -58,6 +58,9 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   bool _settingsOpen = false;
   int _settingsIndex = 0;
 
+  /// Settings: the pad is in a section's rows (else in the section list).
+  bool _settingsInRows = false;
+
   /// Sign out needs a second A within a few seconds.
   bool _signOutArmed = false;
   Timer? _signOutTimer;
@@ -870,9 +873,19 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     }
     if (_settingsOpen) {
       if (!_acceptNav()) return;
-      final n = _settingsEntries.length;
+      if (!_settingsInRows) {
+        // Section list: ↑↓ picks a section.
+        _jumpSettingsSection(delta);
+        return;
+      }
+      // Rows: ↑↓ within the section, no wrap into the next one.
+      final sec = _currentSettingsSection;
+      if (sec == null) return;
       setState(() {
-        _settingsIndex = ((_settingsIndex + delta) % n + n) % n;
+        _settingsIndex = (_settingsIndex + delta).clamp(
+          sec.first,
+          sec.first + sec.count - 1,
+        );
         _disarmSignOut();
       });
       return;
@@ -1043,9 +1056,21 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
 
     if (_settingsOnTop) {
       if (!_acceptNav()) return;
+      if (!_settingsInRows) {
+        if (delta > 0) setState(() => _settingsInRows = true);
+        return;
+      }
       final entries = _settingsEntries;
-      final id = entries[_settingsIndex.clamp(0, entries.length - 1)].id;
-      unawaited(_adjustSetting(id, delta < 0 ? -1 : 1));
+      final entry = entries[_settingsIndex.clamp(0, entries.length - 1)];
+      if (entry.value != null) {
+        unawaited(_adjustSetting(entry.id, delta < 0 ? -1 : 1));
+      } else if (delta < 0) {
+        // ← on a row with nothing to change goes back to the sections.
+        setState(() {
+          _settingsInRows = false;
+          _disarmSignOut();
+        });
+      }
       return;
     }
     if (_overlayOpen) {
@@ -1249,6 +1274,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     }
 
     if (_settingsOpen) {
+      if (!_settingsInRows) {
+        setState(() => _settingsInRows = true);
+        return;
+      }
       final entries = _settingsEntries;
       await _runSettingsAction(
         entries[_settingsIndex.clamp(0, entries.length - 1)].id,
@@ -1401,7 +1430,14 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       return;
     }
     if (_settingsOpen) {
-      _closeSettings();
+      if (_settingsInRows) {
+        setState(() {
+          _settingsInRows = false;
+          _disarmSignOut();
+        });
+      } else {
+        _closeSettings();
+      }
       return;
     }
     if (_seriesEpisodesOpen) {
@@ -1911,6 +1947,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         setState(() {
           _settingsOpen = true;
           _settingsIndex = 0;
+          _settingsInRows = false;
           _disarmSignOut();
         });
       case 'hide_cat':
@@ -1951,7 +1988,16 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     return true;
   }
 
-  /// LB/RB in Settings: the first row of the previous / next section.
+  SettingsSection? get _currentSettingsSection {
+    final sections = settingsSections(_settingsEntries);
+    for (final sec in sections) {
+      if (sec.contains(_settingsIndex)) return sec;
+    }
+    return sections.isEmpty ? null : sections.first;
+  }
+
+  /// LB/RB in Settings (and ↑↓ in the section list): the first row of the
+  /// previous / next section.
   void _jumpSettingsSection(int delta) {
     final sections = settingsSections(_settingsEntries);
     if (sections.isEmpty) return;
@@ -2615,7 +2661,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                         crossAxisCount: cols,
                         mainAxisSpacing: kVodGridSpacing,
                         crossAxisSpacing: kVodGridSpacing,
-                        childAspectRatio: kVodGridChildAspect,
+                        mainAxisExtent: vodGridTileHeight(
+                          gridWidth: constraints.maxWidth,
+                          cols: cols,
+                        ),
                       ),
                       itemCount: vods.length,
                       itemBuilder: (context, i) {
@@ -2769,7 +2818,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                         crossAxisCount: cols,
                         mainAxisSpacing: kVodGridSpacing,
                         crossAxisSpacing: kVodGridSpacing,
-                        childAspectRatio: kVodGridChildAspect,
+                        mainAxisExtent: vodGridTileHeight(
+                          gridWidth: constraints.maxWidth,
+                          cols: cols,
+                        ),
                       ),
                       itemCount: shows.length,
                       itemBuilder: (context, i) {
@@ -3432,10 +3484,19 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                       0,
                       _settingsEntries.length - 1,
                     ),
+                    inRows: _settingsInRows,
                     onTap: (i) {
-                      setState(() => _settingsIndex = i);
+                      setState(() {
+                        _settingsIndex = i;
+                        _settingsInRows = true;
+                      });
                       unawaited(_runSettingsAction(_settingsEntries[i].id));
                     },
+                    onTapSection: (i) => setState(() {
+                      _settingsIndex = i;
+                      _settingsInRows = false;
+                      _disarmSignOut();
+                    }),
                   ),
                 ),
 

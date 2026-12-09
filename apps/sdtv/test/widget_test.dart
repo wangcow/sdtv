@@ -509,6 +509,7 @@ void main() {
     await press(const SdtvConfirmIntent());
     await press(const DirectionalFocusIntent(TraversalDirection.down));
     await press(const SdtvConfirmIntent());
+    await press(const SdtvConfirmIntent());
     await _pumpUntil(tester, find.textContaining('A move'));
     await press(const SdtvPageDownIntent());
     await _pumpUntil(tester, find.text('Comedy'));
@@ -606,7 +607,9 @@ void main() {
     await press(const DirectionalFocusIntent(TraversalDirection.down));
     await press(const SdtvConfirmIntent());
     await _pumpUntil(tester, find.text('Switch playlist'));
+    // Section list: ↓ Guide, A into its rows, A opens Manage categories.
     await press(const DirectionalFocusIntent(TraversalDirection.down));
+    await press(const SdtvConfirmIntent());
     await press(const SdtvConfirmIntent());
     await _pumpUntil(tester, find.textContaining('A move'));
     expect(find.text('Sports'), findsWidgets);
@@ -680,13 +683,16 @@ void main() {
     }
     expect(find.text('Manage categories'), findsNothing);
 
-    // LB/RB jump sections: RB ×2 → Display.
-    await press(const SdtvPageDownIntent());
-    await press(const SdtvPageDownIntent());
-    expect(_focusedMenuRow(), 'Interface size');
-    expect(find.text('Switch playlist'), findsNothing);
+    // Settings opens on the section list. ↓↓ → Display; rows stay put.
+    expect(_focusedMenuRow(), 'Playlist');
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    expect(_focusedMenuRow(), 'Display');
+    expect(find.text('Interface size'), findsOneWidget);
 
-    // ←→ change a value in place; A steps it too.
+    // A goes into the rows; ←→ change a value, A steps it too.
+    await press(const SdtvConfirmIntent());
+    expect(_focusedMenuRow(), 'Interface size');
     expect(session.uiSize, UiSize.standard);
     await press(const DirectionalFocusIntent(TraversalDirection.right));
     await tester.pump();
@@ -696,10 +702,17 @@ void main() {
     await tester.pump();
     expect(session.uiSize, UiSize.standard);
 
-    // ↓ crosses into Player → Subtitles: Off by default.
+    // ↓ at a section's last row stays there; B back to the sections.
     await press(const DirectionalFocusIntent(TraversalDirection.down));
+    expect(_focusedMenuRow(), 'Interface size');
+    await press(const SdtvBackIntent());
+    expect(_focusedMenuRow(), 'Display');
+
+    // ↓ Player, → into its rows: Subtitles, Off by default.
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    expect(_focusedMenuRow(), 'Player');
+    await press(const DirectionalFocusIntent(TraversalDirection.right));
     expect(_focusedMenuRow(), 'Subtitles');
-    expect(find.text('Live TV picture'), findsOneWidget);
     expect(session.subtitleMode, SubtitleMode.off);
     await press(const DirectionalFocusIntent(TraversalDirection.left));
     await tester.pump();
@@ -716,19 +729,25 @@ void main() {
     await tester.pump();
     expect(session.subtitleLanguage.label, 'English');
 
-    // ←→ on a row with no value does nothing.
+    // LB/RB jump sections from anywhere: → About (rows).
     await press(const SdtvPageDownIntent());
     expect(_focusedMenuRow(), 'About sdtv');
-    await press(const DirectionalFocusIntent(TraversalDirection.right));
-    expect(find.text('About sdtv'), findsWidgets);
+    // ← on a row with no value: back to the section list.
+    await press(const DirectionalFocusIntent(TraversalDirection.left));
+    expect(_focusedMenuRow(), 'About');
 
     // Sign out: the first A only arms it.
     await press(const DirectionalFocusIntent(TraversalDirection.down));
+    expect(_focusedMenuRow(), 'Account');
+    await press(const SdtvConfirmIntent());
     expect(_focusedMenuRow(), 'Sign out');
     await press(const SdtvConfirmIntent());
     expect(find.text('Press A again to sign out'), findsOneWidget);
     expect(session.phase, isNot(SessionPhase.login));
 
+    // B: rows → sections → closed.
+    await press(const SdtvBackIntent());
+    expect(_focusedMenuRow(), 'Account');
     // B leaves Settings.
     await press(const SdtvBackIntent());
     expect(find.text('Sign out'), findsNothing);
@@ -993,9 +1012,14 @@ void _invoke(WidgetTester tester, Finder finder, Intent intent) {
 String _focusedMenuRow() {
   final rows = find.byWidgetPredicate(
     (w) =>
-        const {'_Row', '_SettingRow'}.contains(w.runtimeType.toString()) &&
+        const {
+          '_Row',
+          '_SettingRow',
+          '_SectionTab',
+        }.contains(w.runtimeType.toString()) &&
         (w as dynamic).focused == true,
   );
-  return ((rows.evaluate().first.widget as dynamic).entry as dynamic).title
-      as String;
+  final w = rows.evaluate().first.widget as dynamic;
+  if (w.runtimeType.toString() == '_SectionTab') return w.title as String;
+  return (w.entry as dynamic).title as String;
 }

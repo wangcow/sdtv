@@ -4,6 +4,9 @@ import '../../services/artwork_cache.dart';
 import '../vod_grid.dart';
 import 'cached_artwork.dart';
 
+/// Corner radius of a poster (art, focus ring and shadow alike).
+const kPosterRadius = 8.0;
+
 /// Movie poster tile. Provider art fills in via [ArtworkCache]; monogram
 /// placeholder until then.
 class VodPosterTile extends StatelessWidget {
@@ -46,11 +49,11 @@ class VodPosterTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final active = focused || selected;
-    final border = focused
-        ? theme.colorScheme.primary
+    final ring = focused
+        ? Colors.white
         : selected
-            ? theme.colorScheme.primary.withValues(alpha: 0.45)
-            : Colors.transparent;
+        ? theme.colorScheme.primary.withValues(alpha: 0.55)
+        : Colors.transparent;
     final letters = _monogram(title);
 
     return GestureDetector(
@@ -63,96 +66,108 @@ class VodPosterTile extends StatelessWidget {
           children: [
             AspectRatio(
               aspectRatio: kVodPosterAspect,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 100),
+              // The poster fills a rounded box edge to edge, and the focus
+              // ring is painted on top of it with the same radius. A border
+              // on the box itself inset the art inside a curve it didn't
+              // follow, leaving a notch at each corner.
+              child: Container(
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: border, width: 3),
+                  borderRadius: BorderRadius.circular(kPosterRadius),
                   boxShadow: focused
-                      ? [
+                      ? const [
                           BoxShadow(
-                            color: theme.colorScheme.primary
-                                .withValues(alpha: 0.4),
-                            blurRadius: 16,
+                            color: Color(0x99000000),
+                            blurRadius: 18,
+                            offset: Offset(0, 6),
                           ),
                         ]
                       : null,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ColoredBox(
-                      color: Color.lerp(
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(kPosterRadius),
+                  border: Border.all(
+                    color: ring,
+                    width: focused ? 3 : 2,
+                    strokeAlign: BorderSide.strokeAlignInside,
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(kPosterRadius),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(
+                        color:
+                            Color.lerp(
+                              theme.colorScheme.surfaceContainerHighest,
+                              theme.colorScheme.primary,
+                              0.12,
+                            ) ??
                             theme.colorScheme.surfaceContainerHighest,
-                            theme.colorScheme.primary,
-                            0.12,
-                          ) ??
-                          theme.colorScheme.surfaceContainerHighest,
-                    ),
-                    Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.movie_outlined,
-                            size: 36,
-                            color: theme.colorScheme.onSurface
-                                .withValues(alpha: 0.45),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            letters,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.7),
+                      ),
+                      Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.movie_outlined,
+                              size: 36,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.45,
+                              ),
                             ),
+                            const SizedBox(height: 8),
+                            Text(
+                              letters,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: theme.colorScheme.onSurface.withValues(
+                                  alpha: 0.7,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (artCache != null && posterUrl.trim().isNotEmpty)
+                        Positioned.fill(
+                          child: CachedArtwork(
+                            cache: artCache!,
+                            scope: artScope,
+                            kind: ArtworkCache.kindVod,
+                            id: artId,
+                            url: posterUrl,
+                            fit: BoxFit.cover,
+                            placeholder: const SizedBox.expand(),
                           ),
-                        ],
-                      ),
-                    ),
-                    if (artCache != null && posterUrl.trim().isNotEmpty)
-                      Positioned.fill(
-                        child: CachedArtwork(
-                          cache: artCache!,
-                          scope: artScope,
-                          kind: ArtworkCache.kindVod,
-                          id: artId,
-                          url: posterUrl,
-                          fit: BoxFit.cover,
-                          placeholder: const SizedBox.expand(),
                         ),
-                      ),
-                    if (watched)
-                      Positioned.fill(
-                        child: WatchedArtScrim(
-                          lifted: focused || selected,
+                      if (watched)
+                        Positioned.fill(
+                          child: WatchedArtScrim(lifted: focused || selected),
                         ),
-                      ),
-                    if (progress > 0.02)
-                      Align(
-                        alignment: Alignment.bottomCenter,
-                        child: LinearProgressIndicator(
-                          value: progress.clamp(0.0, 1.0),
-                          minHeight: 4,
-                          backgroundColor: Colors.black38,
+                      if (progress > 0.02)
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: LinearProgressIndicator(
+                            value: progress.clamp(0.0, 1.0),
+                            minHeight: 4,
+                            backgroundColor: Colors.black38,
+                          ),
                         ),
-                      ),
-                    if (favorited)
-                      const Positioned(
-                        top: 6,
-                        left: 6,
-                        child: FavoriteStarMark(),
-                      ),
-                    if (watched)
-                      const Positioned(
-                        top: 6,
-                        right: 6,
-                        child: WatchedCheckMark(),
-                      ),
-                  ],
+                      if (favorited)
+                        const Positioned(
+                          top: 6,
+                          left: 6,
+                          child: FavoriteStarMark(),
+                        ),
+                      if (watched)
+                        const Positioned(
+                          top: 6,
+                          right: 6,
+                          child: WatchedCheckMark(),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -167,8 +182,8 @@ class VodPosterTile extends StatelessWidget {
                 color: focused
                     ? theme.colorScheme.primary
                     : (watched && !selected)
-                        ? theme.colorScheme.onSurface.withValues(alpha: 0.55)
-                        : theme.colorScheme.onSurface,
+                    ? theme.colorScheme.onSurface.withValues(alpha: 0.55)
+                    : theme.colorScheme.onSurface,
               ),
             ),
             if (subtitle != null && subtitle!.isNotEmpty)
@@ -201,12 +216,7 @@ class FavoriteStarMark extends StatelessWidget {
         color: Colors.black.withValues(alpha: 0.78),
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white24, width: 1),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 6,
-          ),
-        ],
+        boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
       ),
       child: SizedBox(
         width: size,
@@ -239,9 +249,7 @@ class WatchedArtScrim extends StatelessWidget {
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: ColoredBox(
-        color: Colors.black.withValues(
-          alpha: lifted ? liftedAlpha : idleAlpha,
-        ),
+        color: Colors.black.withValues(alpha: lifted ? liftedAlpha : idleAlpha),
         child: const SizedBox.expand(),
       ),
     );
@@ -262,12 +270,7 @@ class WatchedCheckMark extends StatelessWidget {
         color: Colors.black.withValues(alpha: 0.78),
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white24, width: 1),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 6,
-          ),
-        ],
+        boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
       ),
       child: SizedBox(
         width: size,
@@ -285,9 +288,7 @@ class WatchedCheckMark extends StatelessWidget {
 }
 
 String _monogram(String title) {
-  final cleaned = title
-      .replaceAll(RegExp(r'^\d+\.\s*'), '')
-      .trim();
+  final cleaned = title.replaceAll(RegExp(r'^\d+\.\s*'), '').trim();
   if (cleaned.isEmpty) return '·';
   final parts = cleaned
       .split(RegExp(r'\s+'))

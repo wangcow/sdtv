@@ -3,15 +3,18 @@ library;
 
 const kVodGridPadding = 16.0;
 const kVodGridSpacing = 10.0;
-const kVodGridMinTileWidth = 148.0;
+const kVodGridMinTileWidth = 132.0;
 const kVodGridMinCols = 3;
-const kVodGridMaxCols = 5;
+
+/// 7 across the guide's poster pane at 720p (the TV and the Deck alike).
+const kVodGridMaxCols = 7;
 
 /// Poster box (width / height). Title sits under this, not inside it.
 const kVodPosterAspect = 2 / 3;
 
-/// Tile width / height, including the title band under the 2:3 poster.
-const kVodGridChildAspect = 0.54;
+/// Height under the poster: gap, two lines of title, one of subtitle.
+/// Fixed, not a share of the width, so narrow tiles still fit the text.
+const kVodTitleBand = 60.0;
 
 int vodGridCrossAxisCount(double width) {
   final inner = width - kVodGridPadding * 2;
@@ -22,14 +25,17 @@ int vodGridCrossAxisCount(double width) {
   return cols.clamp(kVodGridMinCols, kVodGridMaxCols);
 }
 
-/// Vertical distance from one row top to the next (tile height + gap).
-double vodGridRowStride({required double gridWidth, required int cols}) {
+/// Height of one tile: the 2:3 poster plus the title band.
+double vodGridTileHeight({required double gridWidth, required int cols}) {
   final c = cols.clamp(1, kVodGridMaxCols);
   final inner = gridWidth - kVodGridPadding * 2;
   final tileW = (inner - kVodGridSpacing * (c - 1)) / c;
-  final tileH = tileW / kVodGridChildAspect;
-  return tileH + kVodGridSpacing;
+  return tileW / kVodPosterAspect + kVodTitleBand;
 }
+
+/// Vertical distance from one row top to the next (tile height + gap).
+double vodGridRowStride({required double gridWidth, required int cols}) =>
+    vodGridTileHeight(gridWidth: gridWidth, cols: cols) + kVodGridSpacing;
 
 /// Result of a grid D-pad step.
 class VodGridMove {

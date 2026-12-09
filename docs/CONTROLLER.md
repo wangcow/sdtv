@@ -66,7 +66,7 @@ On the Deck, Steam can inject a key (Esc for B) alongside a pad press. sdtv igno
 
 ### Settings
 
-**☰ → Settings**: sections on the left (Playlist, Guide, Display, Player, About, Account), the selected section's rows on the right. **↑↓** move through every row, into the next section at the end of one · **LB/RB** jump to the previous / next section · **←→** change a row's value (shown on the right, e.g. *Off*, *English*) · **A** steps a value forward, or opens a row marked **›** · **B** back.
+**☰ → Settings**: sections on the left (Playlist, Guide, Display, Player, About, Account), the selected section's rows on the right. It opens on the section list: **↑↓** pick a section · **→** or **A** go into its rows · **B** closes Settings. In the rows: **↑↓** move within the section · **←→** change a row's value (shown on the right, e.g. *Off*, *English*) · **A** steps a value forward, or opens a row marked **›** · **←** on a row without a value, or **B**, goes back to the section list. **LB/RB** jump to the previous / next section from either side.
 
 ### Hidden categories
 
