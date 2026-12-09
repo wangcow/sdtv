@@ -646,6 +646,111 @@ void main() {
     expect(find.text('Trending movies this week'), findsOneWidget);
   });
 
+  testWidgets('Home: back from a title on a low row shows the cursor', (
+    tester,
+  ) async {
+    // Short screen: one row fits, so the last row starts off screen.
+    tester.view.physicalSize = const Size(1280, 560);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final session = await _pumpDemo(tester);
+    await _pumpUntil(tester, find.text('Sports'));
+    await tester.runAsync(() async {
+      // Enough rows that the last is well past the screen.
+      await session.toggleFavorite(session.allChannels.first);
+      await session.loadVodCatalog();
+      await session.loadSeriesCatalog();
+      for (final m in session.allVod) {
+        await session.toggleVodFavorite(m);
+      }
+      await session.setRatingsKey(tmdb: 'k');
+      await session.refreshHomeLists();
+    });
+    expect(session.homeRows.length, greaterThanOrEqualTo(5));
+
+    Future<void> press(Intent i) async {
+      await _pastActivateCooldown(tester);
+      _invoke(tester, find.byType(Scaffold).last, i);
+      await _pumpFor(tester, const Duration(milliseconds: 400));
+    }
+
+    await press(const SdtvPageUpIntent()); // Home
+    await _pumpUntil(tester, find.byKey(const ValueKey('home-pane')));
+    final last = session.homeRows.length;
+    for (var i = 0; i < last; i++) {
+      await press(const DirectionalFocusIntent(TraversalDirection.down));
+    }
+    expect(find.text(session.homeRows.last.title), findsOneWidget);
+
+    Rect focusedTile() => tester.getRect(
+      find.byWidgetPredicate((w) => w is VodPosterTile && w.focused),
+    );
+    final screen = Offset.zero & const Size(1280, 560);
+    expect(screen.contains(focusedTile().center), isTrue);
+
+    await press(const SdtvConfirmIntent()); // title page
+    await _pumpUntil(tester, find.text('Play Now'));
+    await press(const SdtvBackIntent()); // back to Home
+    await _pumpFor(tester, const Duration(milliseconds: 400));
+    expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
+    expect(screen.contains(focusedTile().center), isTrue);
+  });
+
+  testWidgets('Home: X marks watched (out of Continue watching); undo', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final session = await _pumpDemo(tester);
+    await _pumpUntil(tester, find.text('Sports'));
+    await tester.runAsync(() async {
+      await _lastSettings!.saveWatchProgress(
+        session.prefsScope,
+        progressKey: 'v:9002', // Another Title, 10 min in
+        positionSeconds: 600,
+      );
+      await session.loadVodCatalog();
+    });
+
+    Future<void> press(Intent i) async {
+      await _pastActivateCooldown(tester);
+      _invoke(tester, find.byType(Scaffold).last, i);
+      await _pumpFor(tester, const Duration(milliseconds: 400));
+    }
+
+    await press(const SdtvPageUpIntent()); // Home
+    await _pumpUntil(tester, find.text('Continue watching'));
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    expect(find.text('watched'), findsOneWidget); // hint: X watched
+
+    await press(const SdtvMuteIntent()); // X
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await _pumpFor(tester, const Duration(milliseconds: 400));
+    expect(find.text('Continue watching'), findsNothing);
+    expect(find.text('Another Title marked as watched'), findsOneWidget);
+    expect(session.watchedKeySet, contains('v:9002'));
+    // Its spot is kept for an undo.
+    expect(session.vodResumeSeconds(session.allVod[1]), 600);
+
+    // The title page offers the way back.
+    await tester.runAsync(() => session.setTitleWatched('v:9002', false));
+    await _pumpFor(tester, const Duration(milliseconds: 400));
+    expect(find.text('Continue watching'), findsOneWidget);
+  });
+
+  testWidgets('title page: Mark as watched / unwatched', (tester) async {
+    await _useWideSurface(tester);
+    final session = await _pumpDemo(tester);
+    await session.setGuideSection(GuideSection.movies);
+    await _pumpUntil(tester, find.text('Demo Feature'));
+    await tester.tap(find.text('Demo Feature'));
+    await _pumpUntil(tester, find.text('Mark as watched'));
+    await tester.tap(find.text('Mark as watched'));
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await _pumpFor(tester, const Duration(milliseconds: 400));
+    expect(session.watchedKeySet, contains('v:9001'));
+    expect(find.text('Mark as unwatched'), findsOneWidget);
+  });
+
   testWidgets('Home: Because you watched — TMDB recommendations you have', (
     tester,
   ) async {

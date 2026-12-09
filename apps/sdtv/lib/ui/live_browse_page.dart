@@ -2569,6 +2569,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     out.add(
       _favoriteAction(favorited: item != null && session.isVodFavorite(item)),
     );
+    if (item != null) out.add(_watchedAction(session.isVodWatched(item)));
     if (info != null && info.hasTrailer) {
       out.add((
         id: 'trailer',
@@ -2577,6 +2578,20 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       ));
     }
     return out;
+  }
+
+  ({String id, String label, IconData icon}) _watchedAction(bool watched) => (
+    id: 'watched',
+    label: watched ? 'Mark as unwatched' : 'Mark as watched',
+    icon: watched ? Icons.remove_done_rounded : Icons.done_all_rounded,
+  );
+
+  /// Flip a movie / show between watched and not, and say so.
+  Future<void> _toggleWatched(String key, String name) async {
+    final watched = !session.watchedKeySet.contains(key);
+    await session.setTitleWatched(key, watched);
+    if (!mounted) return;
+    _snack(watched ? '$name marked as watched' : '$name marked as unwatched');
   }
 
   ({String id, String label, IconData icon}) _favoriteAction({
@@ -2616,6 +2631,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       out.add((id: 'start', label: 'Play Now', icon: Icons.play_arrow_rounded));
     }
     out.add(_favoriteAction(favorited: session.isSeriesFavorite(series)));
+    out.add(_watchedAction(session.isSeriesWatched(series)));
     out.add((
       id: 'seasons',
       label: 'Seasons & episodes',
@@ -2795,6 +2811,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       await _toggleFavorite();
       return;
     }
+    if (id == 'watched') {
+      await _toggleWatched(item.favoriteKey, item.name);
+      return;
+    }
     if (id == 'trailer') {
       final info = session.vodDetail ?? VodInfo.fromVodItem(item);
       await _offerTrailer(info);
@@ -2814,6 +2834,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     }
     if (id == 'favorite') {
       await _toggleFavorite();
+      return;
+    }
+    if (id == 'watched') {
+      await _toggleWatched(show.favoriteKey, show.name);
       return;
     }
     if (id == 'trailer') {
@@ -3367,7 +3391,9 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     if (_homeOpen && !_sectionFocus) {
       return _homeFocusedItem is HomeChannel
           ? '↑↓ rows · ←→ channels · A watch · LB/RB tabs · ☰ menu'
-          : '↑↓ rows · ←→ titles · A details · LB/RB tabs · ☰ menu';
+          : session.watchedKeySet.contains(_homeFocusedItem?.key)
+          ? '↑↓ rows · ←→ titles · A details · X unwatched · LB/RB tabs'
+          : '↑↓ rows · ←→ titles · A details · X watched · LB/RB tabs';
     }
     if (_sectionFocus) {
       return '←→ tabs · ↓ back · ☰ menu';
@@ -3451,6 +3477,18 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
           unawaited(session.watchCycleMute());
         } else if (_searchOpen || _switchSourceOpen || _unfavOpen) {
           // Don't hide cats while searching / switching / confirming unfav.
+        } else if (_homeOpen && !_sectionFocus && !_overlayOpen) {
+          // Home: X marks the movie / show watched (or back), so Continue
+          // watching doesn't fill up with things you won't finish.
+          final item = _homeFocusedItem;
+          switch (item) {
+            case HomeMovie(:final movie):
+              unawaited(_toggleWatched(movie.favoriteKey, movie.name));
+            case HomeShow(:final show):
+              unawaited(_toggleWatched(show.favoriteKey, show.name));
+            case HomeChannel() || null:
+              break;
+          }
         } else if (_manageCatsOpen) {
           // Manage categories: X hides / shows the focused category. In the
           // guide X does nothing (too easy to hit by accident); hide there

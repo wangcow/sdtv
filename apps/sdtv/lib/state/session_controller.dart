@@ -1,3 +1,4 @@
+import 'dart:collection' show UnmodifiableSetView;
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -294,10 +295,8 @@ class SessionController extends ChangeNotifier {
 
   /// Rebuild "Because you watched" (cheap when cached): after a catalog
   /// loads, and when Home shows again after watching.
-  Future<void> refreshBecauseRows() =>
-      _becauseLoad ??= _loadBecauseLists().whenComplete(
-        () => _becauseLoad = null,
-      );
+  Future<void> refreshBecauseRows() => _becauseLoad ??= _loadBecauseLists()
+      .whenComplete(() => _becauseLoad = null);
 
   /// Movies and shows watched lately, newest first: (favorite key, title
   /// as the provider names it, year, series, the item).
@@ -929,6 +928,25 @@ class SessionController extends ChangeNotifier {
   }
 
   bool isVodWatched(VodItem item) => _watchedKeys.contains(item.favoriteKey);
+
+  /// Keys of everything marked watched (read-only view).
+  Set<String> get watchedKeySet => UnmodifiableSetView(_watchedKeys);
+
+  /// Mark a movie (`v:…`) or show (`s:…`) watched or not by hand (Home X,
+  /// the title page). The saved spot stays, so unmarking puts it back in
+  /// Continue watching where it was.
+  Future<void> setTitleWatched(String key, bool watched) async {
+    if (key.isEmpty || watched == _watchedKeys.contains(key)) return;
+    if (watched) {
+      await _settings.addWatchedKey(prefsScope, key);
+      _watchedKeys.add(key);
+    } else {
+      final keys = _settings.watchedKeys(prefsScope)..remove(key);
+      await _settings.setWatchedKeys(prefsScope, keys);
+      _watchedKeys.remove(key);
+    }
+    notifyListeners();
+  }
 
   bool isSeriesWatched(SeriesItem item) =>
       _watchedKeys.contains(item.favoriteKey);
@@ -3204,6 +3222,8 @@ class SessionController extends ChangeNotifier {
     nowPlaying = null;
     nowPlayingSeries = show;
     nowPlayingEpisode = episode;
+    // Watching a show marked watched again: it's back in Continue watching.
+    unawaited(setTitleWatched(show.favoriteKey, false));
     _watchInFlight = true;
     _seriesAdvanceInFlight = false;
     _seriesEndHintShown = false;

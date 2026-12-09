@@ -74,105 +74,112 @@ class HomePane extends StatelessWidget {
         ),
       );
     }
-    return ListView.builder(
+    // PageStorageKeys: Home is rebuilt when a title page closes and must
+    // come back scrolled to the cursor (its row may not even be built at
+    // offset 0, so it can't scroll itself into view).
+    return KeyedSubtree(
       key: const ValueKey('home-pane'),
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-      itemCount: rows.length,
-      itemBuilder: (context, r) {
-        final row = rows[r];
-        final col = colOf(row).clamp(0, row.items.length - 1);
-        final channels = row.items.first is HomeChannel;
-        // The cursor's row goes to the top, title and all.
-        return KeepVisible(
-          active: focused && r == rowIndex,
-          alignment: 0,
-          nearestOnly: true,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 2, bottom: 8),
-                  child: Text(
-                    row.title,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: focused && r == rowIndex
-                          ? theme.colorScheme.onSurface
-                          : theme.colorScheme.onSurfaceVariant,
+      child: ListView.builder(
+        key: const PageStorageKey<String>('home-rows'),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+        itemCount: rows.length,
+        itemBuilder: (context, r) {
+          final row = rows[r];
+          final col = colOf(row).clamp(0, row.items.length - 1);
+          final channels = row.items.first is HomeChannel;
+          // The cursor's row goes to the top, title and all.
+          return KeepVisible(
+            active: focused && r == rowIndex,
+            alignment: 0,
+            nearestOnly: true,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 2, bottom: 8),
+                    child: Text(
+                      row.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: focused && r == rowIndex
+                            ? theme.colorScheme.onSurface
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
-                SizedBox(
-                  height: channels ? 116 : kHomePosterWidth * 1.5 + 60,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    itemCount: row.items.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                    itemBuilder: (context, c) {
-                      final item = row.items[c];
-                      final selected = r == rowIndex && c == col;
-                      final isFocused = focused && selected;
-                      final tile = switch (item) {
-                        HomeChannel(:final channel) => _ChannelCard(
-                          name: channel.name,
-                          logo: ChannelLogo(
-                            channel: channel,
-                            cache: artCache,
-                            scope: artScope,
-                            width: 120,
-                            height: 56,
+                  SizedBox(
+                    height: channels ? 116 : kHomePosterWidth * 1.5 + 60,
+                    child: ListView.separated(
+                      key: PageStorageKey<String>('home-row-${row.id}'),
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      itemCount: row.items.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (context, c) {
+                        final item = row.items[c];
+                        final selected = r == rowIndex && c == col;
+                        final isFocused = focused && selected;
+                        final tile = switch (item) {
+                          HomeChannel(:final channel) => _ChannelCard(
+                            name: channel.name,
+                            logo: ChannelLogo(
+                              channel: channel,
+                              cache: artCache,
+                              scope: artScope,
+                              width: 120,
+                              height: 56,
+                            ),
+                            focused: isFocused,
+                            onTap: () => onTap(r, c),
                           ),
-                          focused: isFocused,
-                          onTap: () => onTap(r, c),
-                        ),
-                        HomeMovie(:final movie, :final progress) =>
-                          VodPosterTile(
-                            title: movie.name,
+                          HomeMovie(:final movie, :final progress) =>
+                            VodPosterTile(
+                              title: movie.name,
+                              selected: false,
+                              focused: isFocused,
+                              progress: progress.clamp(0.0, 1.0),
+                              watched: watched?.call(item) ?? false,
+                              favorited: favorited?.call(item) ?? false,
+                              posterUrl: movie.streamIcon,
+                              artId: '${movie.streamId}',
+                              artScope: artScope,
+                              artCache: artCache,
+                              onTap: () => onTap(r, c),
+                            ),
+                          HomeShow(:final show, :final next) => VodPosterTile(
+                            title: show.name,
+                            subtitle: next.isEmpty ? null : next,
                             selected: false,
                             focused: isFocused,
-                            progress: progress.clamp(0.0, 1.0),
                             watched: watched?.call(item) ?? false,
                             favorited: favorited?.call(item) ?? false,
-                            posterUrl: movie.streamIcon,
-                            artId: '${movie.streamId}',
+                            posterUrl: show.cover,
+                            artId: 's:${show.seriesId}',
                             artScope: artScope,
                             artCache: artCache,
                             onTap: () => onTap(r, c),
                           ),
-                        HomeShow(:final show, :final next) => VodPosterTile(
-                          title: show.name,
-                          subtitle: next.isEmpty ? null : next,
-                          selected: false,
-                          focused: isFocused,
-                          watched: watched?.call(item) ?? false,
-                          favorited: favorited?.call(item) ?? false,
-                          posterUrl: show.cover,
-                          artId: 's:${show.seriesId}',
-                          artScope: artScope,
-                          artCache: artCache,
-                          onTap: () => onTap(r, c),
-                        ),
-                      };
-                      return KeepVisible(
-                        active: isFocused,
-                        alignment: 0.5,
-                        nearestOnly: true,
-                        child: SizedBox(
-                          width: channels ? 180 : kHomePosterWidth,
-                          child: tile,
-                        ),
-                      );
-                    },
+                        };
+                        return KeepVisible(
+                          active: isFocused,
+                          alignment: 0.5,
+                          nearestOnly: true,
+                          child: SizedBox(
+                            width: channels ? 180 : kHomePosterWidth,
+                            child: tile,
+                          ),
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
