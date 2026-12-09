@@ -250,19 +250,26 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         'OMDb key',
         section: 'Ratings',
         opens: true,
-        subtitle: session.omdbKey.isEmpty
-            ? 'Off · a free key from omdbapi.com shows IMDb, '
-                  'Rotten Tomatoes and Metacritic scores'
-            : (session.ratingsKeyStatus ?? 'Set · ${_masked(session.omdbKey)}'),
+        subtitle: _keyLine(
+          session.omdbKey,
+          session.omdbKeyStatus,
+          off:
+              'Not set · free at omdbapi.com · IMDb, Rotten Tomatoes '
+              'and Metacritic scores',
+        ),
       ),
       MenuEntry(
         'tmdb_key',
         Icons.movie_filter_outlined,
         'TMDB key (optional)',
         opens: true,
-        subtitle: session.tmdbKey.isEmpty
-            ? 'Matches titles exactly when your provider sends TMDB ids'
-            : 'Set · ${_masked(session.tmdbKey)}',
+        subtitle: _keyLine(
+          session.tmdbKey,
+          session.tmdbKeyStatus,
+          off:
+              'Not set · free at themoviedb.org · finds the exact title '
+              'when your provider sends TMDB ids',
+        ),
       ),
       MenuEntry(
         'about',
@@ -284,6 +291,13 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   SessionController get session => widget.session;
+
+  /// Settings → Ratings row text, the same shape for both keys:
+  /// "Set · ••••f44e · works", or [off] when empty.
+  static String _keyLine(String key, String? status, {required String off}) {
+    if (key.isEmpty) return off;
+    return ['Set', _masked(key), ?status].join(' · ');
+  }
 
   /// A key as dots plus its last 4 characters.
   static String _masked(String key) =>

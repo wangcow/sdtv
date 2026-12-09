@@ -191,8 +191,10 @@ class SessionController extends ChangeNotifier {
   /// daily limit); null otherwise.
   String? detailRatingsNote;
 
-  /// Result of checking a key just saved in Settings → Ratings.
-  String? ratingsKeyStatus;
+  /// Result of checking each key just saved in Settings → Ratings
+  /// ("works", "refused", …); null until checked this run.
+  String? omdbKeyStatus;
+  String? tmdbKeyStatus;
 
   String get omdbKey => _settings.omdbKey;
   String get tmdbKey => _settings.tmdbKey;
@@ -209,29 +211,39 @@ class SessionController extends ChangeNotifier {
     _ratingsClient?.close();
     _ratingsClient = null;
     await _ratingsCache.forgetMisses();
-    ratingsKeyStatus = null;
+    if (omdb != null) omdbKeyStatus = null;
+    if (tmdb != null) tmdbKeyStatus = null;
     notifyListeners();
     final client = _ratings;
-    if (client == null) return;
-    try {
-      // The Shawshank Redemption: on OMDb for as long as OMDb has existed.
-      if (omdb != null) {
+    if (omdb != null && omdbKey.isNotEmpty && client != null) {
+      try {
+        // The Shawshank Redemption: on OMDb for as long as OMDb has existed.
         final r = await client.lookup(series: false, imdbId: 'tt0111161');
-        ratingsKeyStatus = r == null
-            ? 'OMDb answered, no data'
-            : 'OMDb key works';
+        omdbKeyStatus = r == null ? 'no answer' : 'works';
+      } on RatingsException catch (e) {
+        omdbKeyStatus = _keyProblemText(e.problem);
       }
-      if (tmdb != null && tmdbKey.isNotEmpty) {
-        final id = await client.imdbIdFromTmdb('278', series: false);
-        ratingsKeyStatus = id == null
-            ? 'TMDB key: no answer'
-            : 'TMDB key works';
+    }
+    if (tmdb != null && tmdbKey.isNotEmpty) {
+      // Without an OMDb key there is no ratings client; check TMDB anyway.
+      final check = client ?? _ratingsClientFactory('', tmdbKey);
+      try {
+        final id = await check.imdbIdFromTmdb('278', series: false);
+        tmdbKeyStatus = id == null ? 'no answer' : 'works';
+      } on RatingsException catch (e) {
+        tmdbKeyStatus = _keyProblemText(e.problem);
+      } finally {
+        if (client == null) check.close();
       }
-    } on RatingsException catch (e) {
-      ratingsKeyStatus = _ratingsProblemText(e.problem);
     }
     notifyListeners();
   }
+
+  static String _keyProblemText(RatingsProblem p) => switch (p) {
+    RatingsProblem.badKey => 'refused · check the key',
+    RatingsProblem.limitReached => 'daily limit reached',
+    RatingsProblem.unavailable => "couldn't check · offline?",
+  };
 
   static String _ratingsProblemText(RatingsProblem p) => switch (p) {
     RatingsProblem.badKey => 'Key refused · check Settings → Ratings',

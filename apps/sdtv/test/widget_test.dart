@@ -773,7 +773,7 @@ void main() {
     expect(find.text('Paste or type the key'), findsNothing);
     expect(session.omdbKey, 'abcd1234');
     expect(_focusedMenuRow(), 'OMDb key');
-    expect(find.text('OMDb key works'), findsOneWidget);
+    expect(find.text('Set · ••••1234 · works'), findsOneWidget);
 
     await press(const SdtvPageDownIntent());
     expect(_focusedMenuRow(), 'About sdtv');
