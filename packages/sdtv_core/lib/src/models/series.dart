@@ -59,6 +59,21 @@ class SeriesItem {
         rating: rating,
       );
 
+  Map<String, dynamic> toJson() => {
+        'series_id': seriesId,
+        'name': name,
+        'category_id': categoryId,
+        'cover': cover,
+        'plot': plot,
+        'rating': rating,
+        'director': director,
+        'cast': cast,
+        'genre': genre,
+        'releaseDate': releaseDate,
+        'last_modified': lastModified,
+        if (tmdbId.isNotEmpty) 'tmdb': tmdbId,
+      };
+
   factory SeriesItem.fromJson(Map<String, dynamic> json) {
     return SeriesItem(
       seriesId: _asInt(json['series_id'] ?? json['id']),

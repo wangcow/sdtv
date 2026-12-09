@@ -10,9 +10,16 @@ import 'package:sdtv_input/sdtv_input.dart';
 import 'package:sdtv_player/sdtv_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sdtv_core/sdtv_core.dart'
-    show LiveChannel, RatingsClient, TitleRatings, TmdbList, TmdbTitle;
+    show
+        CatalogMatcher,
+        LiveChannel,
+        RatingsClient,
+        TitleRatings,
+        TmdbList,
+        TmdbTitle;
 import 'package:sdtv/app.dart';
 import 'package:sdtv/services/screensaver_inhibitor.dart';
+import 'package:sdtv/services/catalog_disk_cache.dart';
 import 'package:sdtv/services/discover_cache.dart';
 import 'package:sdtv/services/ratings_cache.dart';
 import 'package:sdtv/services/settings_store.dart';
@@ -666,7 +673,10 @@ void main() {
       await session.setRatingsKey(tmdb: 'k');
       await session.refreshHomeLists();
     });
-    expect(session.homeRows.length, greaterThanOrEqualTo(5));
+    expect(
+      (await _settledHomeRows(tester, session)).length,
+      greaterThanOrEqualTo(5),
+    );
 
     Future<void> press(Intent i) async {
       await _pastActivateCooldown(tester);
@@ -694,6 +704,22 @@ void main() {
     await _pumpFor(tester, const Duration(milliseconds: 400));
     expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
     expect(screen.contains(focusedTile().center), isTrue);
+
+    // B: the top row (scrolled to it, still in the rows) …
+    await press(const SdtvBackIntent());
+    await _pumpFor(tester, const Duration(milliseconds: 400));
+    final top = find.text(session.homeRows.first.title);
+    expect(screen.contains(tester.getRect(top).center), isTrue);
+    // … then the tabs (no poster highlighted) …
+    await press(const SdtvBackIntent());
+    expect(
+      find.byWidgetPredicate((w) => w is VodPosterTile && w.focused),
+      findsNothing,
+    );
+    expect(find.text('Exit sdtv'), findsNothing);
+    // … then ☰.
+    await press(const SdtvBackIntent());
+    expect(find.text('Exit sdtv'), findsOneWidget);
   });
 
   testWidgets('Home: X marks watched (out of Continue watching); undo', (
@@ -768,11 +794,10 @@ void main() {
       await session.refreshHomeLists();
       await session.refreshBecauseRows();
     });
-    await tester.pump();
-
-    final row = session.homeRows.firstWhere(
-      (r) => r.title == 'Because you watched Another Title',
-    );
+    final row = (await _settledHomeRows(
+      tester,
+      session,
+    )).firstWhere((r) => r.title == 'Because you watched Another Title');
     // TMDB order; the watched title itself and the one the demo lacks out.
     expect(
       [for (final i in row.items) (i as HomeMovie).movie.name],
@@ -1351,6 +1376,16 @@ class _FakeRatings extends RatingsClient {
   }
 }
 
+/// Home's rows once the title index (built in the background) is ready.
+Future<List<HomeRow>> _settledHomeRows(
+  WidgetTester tester,
+  SessionController session,
+) async {
+  session.homeRows; // starts the index for the current catalog
+  await tester.pump();
+  return session.homeRows;
+}
+
 /// The store behind the last [_pumpDemo] session (to seed watch history).
 SettingsStore? _lastSettings;
 
@@ -1368,6 +1403,8 @@ Future<SessionController> _pumpDemo(
     ratingsCache: RatingsCache.memory(),
     ratingsClient: (omdb, tmdb) => _FakeRatings(omdb, tmdb),
     discoverCache: DiscoverCache.memory(),
+    catalogDisk: CatalogDiskCache.memory(),
+    matcherBuilder: (m, s) async => CatalogMatcher(movies: m, shows: s),
   );
   await tester.pumpWidget(SdtvApp(session: session));
   // Let bootstrap land on login before connectDemo, or a late bootstrap

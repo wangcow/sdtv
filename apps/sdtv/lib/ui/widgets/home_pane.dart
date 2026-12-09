@@ -81,6 +81,10 @@ class HomePane extends StatelessWidget {
       key: const ValueKey('home-pane'),
       child: ListView.builder(
         key: const PageStorageKey<String>('home-rows'),
+        // Every row built (there are ~10; their posters stay lazy), so the
+        // cursor's row can always scroll itself into view, even on a jump
+        // (B to the top row) from far below.
+        cacheExtent: 6000,
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         itemCount: rows.length,
         itemBuilder: (context, r) {

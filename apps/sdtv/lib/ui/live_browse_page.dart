@@ -1673,10 +1673,12 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       _closeVodDetail();
       return;
     }
-    // Home: B goes up to the tabs; B on the tabs opens ☰.
+    // Home: B goes to the top row, then up to the tabs, then opens ☰.
     if (_homeOpen) {
       if (!_acceptNav()) return;
-      if (!_sectionFocus) {
+      if (!_sectionFocus && _homeRow > 0) {
+        setState(() => _homeRow = 0);
+      } else if (!_sectionFocus) {
         setState(() => _sectionFocus = true);
       } else {
         setState(() {

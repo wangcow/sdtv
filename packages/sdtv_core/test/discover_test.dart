@@ -191,4 +191,60 @@ void main() {
     expect(asked[1].queryParameters['query'], 'Severance');
     expect(asked[1].queryParameters['first_air_date_year'], '2022');
   });
+
+  test('build (off the UI isolate) matches like the constructor', () async {
+    final movies = [_m(1, 'EN - Dune (2021)'), _m(2, 'Heat', tmdb: '949')];
+    final shows = [
+      const SeriesItem(
+        seriesId: 5,
+        name: 'Severance',
+        categoryId: '2',
+        releaseDate: '2022-02-18',
+      ),
+    ];
+    final m = await CatalogMatcher.build(movies: movies, shows: shows);
+    expect(m.movie(_t('Dune', year: 2021))?.streamId, 1);
+    expect(m.movie(_t('Dune', year: 1984)), isNull);
+    expect(m.movie(_t('Whatever', id: '949'))?.streamId, 2);
+    expect(
+      m
+          .show(
+            const TmdbTitle(
+              tmdbId: '1',
+              title: 'Severance',
+              year: 2022,
+              series: true,
+            ),
+          )
+          ?.seriesId,
+      5,
+    );
+    expect(
+      m.show(
+        const TmdbTitle(
+          tmdbId: '1',
+          title: 'Severance',
+          year: 2010,
+          series: true,
+        ),
+      ),
+      isNull,
+    );
+  });
+
+  test('SeriesItem JSON round trip', () {
+    const s = SeriesItem(
+      seriesId: 7,
+      name: 'Show',
+      categoryId: '2',
+      releaseDate: '2020',
+      lastModified: 99,
+      tmdbId: '123',
+    );
+    final back = SeriesItem.fromJson(s.toJson());
+    expect(back.seriesId, 7);
+    expect(back.lastModified, 99);
+    expect(back.tmdbId, '123');
+    expect(back.releaseDate, '2020');
+  });
 }

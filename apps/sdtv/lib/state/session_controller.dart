@@ -9,6 +9,7 @@ import 'package:sdtv_player/sdtv_player.dart';
 import '../services/mock_client_factory.dart';
 import '../services/artwork_cache.dart';
 import '../services/display_prefs.dart';
+import '../services/catalog_disk_cache.dart';
 import '../services/discover_cache.dart';
 import '../services/ratings_cache.dart';
 import 'home_rows.dart';
@@ -49,7 +50,14 @@ class SessionController extends ChangeNotifier {
     RatingsCache? ratingsCache,
     RatingsClient Function(String omdbKey, String tmdbKey)? ratingsClient,
     DiscoverCache? discoverCache,
+    CatalogDiskCache? catalogDisk,
+    Future<CatalogMatcher> Function(List<VodItem>, List<SeriesItem>)?
+    matcherBuilder,
   }) : _settings = settings,
+       _catalogDisk = catalogDisk ?? CatalogDiskCache(),
+       _buildMatcher =
+           matcherBuilder ??
+           ((m, s) => CatalogMatcher.build(movies: m, shows: s)),
        _ratingsCache = ratingsCache ?? RatingsCache(),
        _discoverCache = discoverCache ?? DiscoverCache(),
        _ratingsClientFactory =
@@ -120,6 +128,9 @@ class SessionController extends ChangeNotifier {
   final SettingsStore _settings;
   final ArtworkCache artwork;
   final EpgDiskCache _epgDisk;
+
+  /// Movie / show lists from the last run, so Home fills in at launch.
+  final CatalogDiskCache _catalogDisk;
 
   SessionPhase phase = SessionPhase.boot;
   String? errorMessage;
@@ -199,20 +210,22 @@ class SessionController extends ChangeNotifier {
       _watchedKeys.length,
       _tmdbLists,
       _becauseLists,
+      _catalogMatcher,
     );
     if (inputs == _homeInputs) return _homeRows;
     _homeInputs = inputs;
+    final matcher = _catalogMatcher;
     return _homeRows = buildHomeRows(
       movies: allVod,
       shows: allSeries,
       favoriteChannels: favoriteChannels,
       library: lib,
       watchedKeys: _watchedKeys,
-      discover: _tmdbLists.isEmpty && _becauseLists.isEmpty
+      discover: matcher == null || (_tmdbLists.isEmpty && _becauseLists.isEmpty)
           ? const []
           : buildDiscoverRows(
               _tmdbLists,
-              _catalogMatcher,
+              matcher,
               because: _becauseLists,
               watchedKeys: _watchedKeys,
             ),
@@ -234,17 +247,25 @@ class SessionController extends ChangeNotifier {
   /// Pages of 20 asked per list: more titles to find on the provider.
   static const tmdbListPages = 3;
 
+  final Future<CatalogMatcher> Function(List<VodItem>, List<SeriesItem>)
+  _buildMatcher;
   CatalogMatcher? _matcher;
   Object? _matcherInputs;
 
-  /// Title index of the provider's catalog, rebuilt when it changes.
-  CatalogMatcher get _catalogMatcher {
+  /// Title index of the provider's catalog for the TMDB rows, rebuilt off
+  /// the UI isolate when the catalog changes (slow on a big one); null
+  /// until the first is ready, and the TMDB rows wait for it.
+  CatalogMatcher? get _catalogMatcher {
     final inputs = (allVod, allSeries);
-    if (inputs != _matcherInputs || _matcher == null) {
+    if (inputs != _matcherInputs) {
       _matcherInputs = inputs;
-      _matcher = CatalogMatcher(movies: allVod, shows: allSeries);
+      _buildMatcher(allVod, allSeries).then((m) {
+        if (_matcherInputs != inputs) return; // catalog changed meanwhile
+        _matcher = m;
+        notifyListeners();
+      }, onError: (Object e) => debugPrint('sdtv: title index: $e'));
     }
-    return _matcher!;
+    return _matcher;
   }
 
   /// Load TMDB's lists for Home: from the cache while fresh (12h), else
@@ -3087,18 +3108,43 @@ class SessionController extends ChangeNotifier {
     }
     vodError = null;
     notifyListeners();
-    try {
-      final cats = await client.getVodCategories();
-      final items = await client.getVodStreams();
+    final scope = prefsScope;
+    void apply(List<MediaCategory> cats, List<VodItem> items) {
+      final first = !vodCatalogReady;
       vodCategories = cats;
       allVod = items;
       vodCatalogReady = true;
-      final savedVod = _settings.guideLanding(prefsScope)['vodCategoryId'];
-      _applySavedVodCategory(savedVod);
-      debugPrint('sdtv: VOD catalog cats=${cats.length} items=${items.length}');
+      if (first) {
+        _applySavedVodCategory(_settings.guideLanding(scope)['vodCategoryId']);
+      }
+    }
+
+    // Last run's lists first (Home and the grid fill in now), then the
+    // panel's; those replace them only if something changed.
+    var fromDisk = false;
+    if (!vodCatalogReady) {
+      final saved = await _catalogDisk.loadMovies(scope);
+      if (saved != null && !vodCatalogReady && scope == prefsScope) {
+        apply(saved.categories, saved.items);
+        fromDisk = true;
+        notifyListeners();
+      }
+    }
+    try {
+      final cats = await client.getVodCategories();
+      final items = await client.getVodStreams();
+      if (scope != prefsScope) return;
+      final changed = await _catalogDisk.saveMovies(scope, cats, items);
+      if (changed || !fromDisk) apply(cats, items);
+      debugPrint(
+        'sdtv: VOD catalog cats=${cats.length} items=${items.length}'
+        '${fromDisk ? (changed ? ' (updated saved copy)' : ' (same as saved)') : ''}',
+      );
     } catch (e) {
-      vodError = e.toString();
-      vodCatalogReady = true;
+      if (!fromDisk) {
+        vodError = e.toString();
+        vodCatalogReady = true;
+      }
       debugPrint('sdtv: VOD catalog failed: $e');
     }
     notifyListeners();
@@ -3122,20 +3168,43 @@ class SessionController extends ChangeNotifier {
     }
     seriesError = null;
     notifyListeners();
-    try {
-      final cats = await client.getSeriesCategories();
-      final items = await client.getSeries();
+    final scope = prefsScope;
+    void apply(List<MediaCategory> cats, List<SeriesItem> items) {
+      final first = !seriesCatalogReady;
       seriesCategories = cats;
       allSeries = items;
       seriesCatalogReady = true;
-      final saved = _settings.guideLanding(prefsScope)['seriesCategoryId'];
-      _applySavedSeriesCategory(saved);
+      if (first) {
+        _applySavedSeriesCategory(
+          _settings.guideLanding(scope)['seriesCategoryId'],
+        );
+      }
+    }
+
+    var fromDisk = false;
+    if (!seriesCatalogReady) {
+      final saved = await _catalogDisk.loadShows(scope);
+      if (saved != null && !seriesCatalogReady && scope == prefsScope) {
+        apply(saved.categories, saved.items);
+        fromDisk = true;
+        notifyListeners();
+      }
+    }
+    try {
+      final cats = await client.getSeriesCategories();
+      final items = await client.getSeries();
+      if (scope != prefsScope) return;
+      final changed = await _catalogDisk.saveShows(scope, cats, items);
+      if (changed || !fromDisk) apply(cats, items);
       debugPrint(
-        'sdtv: series catalog cats=${cats.length} items=${items.length}',
+        'sdtv: series catalog cats=${cats.length} items=${items.length}'
+        '${fromDisk ? (changed ? ' (updated saved copy)' : ' (same as saved)') : ''}',
       );
     } catch (e) {
-      seriesError = e.toString();
-      seriesCatalogReady = true;
+      if (!fromDisk) {
+        seriesError = e.toString();
+        seriesCatalogReady = true;
+      }
       debugPrint('sdtv: series catalog failed: $e');
     }
     notifyListeners();
