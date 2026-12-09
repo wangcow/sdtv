@@ -64,9 +64,10 @@ Channels that are actually 720p will still look soft when the window correctly f
 
 ### Blocky text or spinner on the TV
 
-Jagged edges with a dark outline round the guide's text mean Steam is
-stretching a small sdtv window up to the TV. sdtv draws its text smoothly;
-the stretch is Steam's.
+Jagged edges with a dark outline round the guide's text mean a small sdtv
+window is being stretched up to the TV. Before 0.2.1 sdtv itself opened at
+1280×720 in Game Mode, and mpv played at that size too; it now opens at the
+size Steam gives it (`SDTV_FULLSCREEN=0` in `sdtv.env` turns that off).
 
 1. Check: **☰ → Settings → About sdtv** shows *drawn at W×H*. On a 1080p TV
    it should read 1920×1080; 1280×800 means it is being stretched.

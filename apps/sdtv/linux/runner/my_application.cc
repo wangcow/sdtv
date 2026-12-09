@@ -21,6 +21,21 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
+// Full screen in Steam Game Mode (Gamescope); a normal window on a desktop.
+// SDTV_FULLSCREEN=1 or 0 overrides.
+static gboolean want_fullscreen() {
+  const gchar* force = g_getenv("SDTV_FULLSCREEN");
+  if (force != nullptr && *force != '\0') {
+    return g_strcmp0(force, "0") != 0 && g_ascii_strcasecmp(force, "no") != 0 &&
+           g_ascii_strcasecmp(force, "false") != 0;
+  }
+  if (g_getenv("GAMESCOPE_WAYLAND_DISPLAY") != nullptr) return TRUE;
+  if (g_strcmp0(g_getenv("XDG_CURRENT_DESKTOP"), "gamescope") == 0) {
+    return TRUE;
+  }
+  return g_strcmp0(g_getenv("SteamGamepadUI"), "1") == 0;
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -55,6 +70,27 @@ static void my_application_activate(GApplication* application) {
   }
 
   gtk_window_set_default_size(window, 1280, 720);
+  if (want_fullscreen()) {
+    // Gamescope does not resize a window to its screen: it scales whatever
+    // size the window has. A 1280x720 window on a 1080p TV was stretched
+    // (blocky text), and mpv, sized from this window, played at 720p too.
+    // Open at the full screen size and ask for fullscreen as well.
+    GdkDisplay* display = gdk_display_get_default();
+    GdkMonitor* monitor =
+        display ? gdk_display_get_primary_monitor(display) : nullptr;
+    if (monitor == nullptr && display != nullptr &&
+        gdk_display_get_n_monitors(display) > 0) {
+      monitor = gdk_display_get_monitor(display, 0);
+    }
+    if (monitor != nullptr) {
+      GdkRectangle geo;
+      gdk_monitor_get_geometry(monitor, &geo);
+      if (geo.width >= 64 && geo.height >= 64) {
+        gtk_window_set_default_size(window, geo.width, geo.height);
+      }
+    }
+    gtk_window_fullscreen(window);
+  }
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
