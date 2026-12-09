@@ -490,20 +490,9 @@ class _EpgCell extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (live)
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    child: LinearProgressIndicator(
-                      value: program.progressAt(now).clamp(0.0, 1.0),
-                      minHeight: 3,
-                      backgroundColor: Colors.transparent,
-                      valueColor: AlwaysStoppedAnimation(
-                        focused ? scheme.onPrimary : scheme.primary,
-                      ),
-                    ),
-                  ),
+                // No progress bar per cell: the now line across the rows
+                // shows the time, and a bar's fill drifts off that line on
+                // short or clipped programmes.
               ],
             );
           },

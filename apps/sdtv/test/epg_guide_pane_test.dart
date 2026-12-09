@@ -48,4 +48,63 @@ void main() {
       expect(r.width, lessThanOrEqualTo(46.01), reason: '$n overflows');
     }
   });
+
+  testWidgets('live programmes: one progress bar (the panel), none per cell', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final now = DateTime(2026, 11, 20, 22, 10);
+    const channels = [
+      LiveChannel(streamId: 1, name: 'News', categoryId: 'x', num: 1),
+      LiveChannel(streamId: 2, name: 'Sports', categoryId: 'x', num: 2),
+    ];
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    ShortEpg epg(LiveChannel ch) => ShortEpg(
+      streamId: ch.streamId,
+      listings: [
+        // A 15-minute show already under way, like the ones on the TV.
+        EpgProgram(
+          id: '${ch.streamId}a',
+          title: 'Headlines',
+          description: '',
+          start: DateTime(2026, 11, 20, 22),
+          end: DateTime(2026, 11, 20, 22, 15),
+          channelId: '${ch.streamId}',
+        ),
+        EpgProgram(
+          id: '${ch.streamId}b',
+          title: 'Later',
+          description: '',
+          start: DateTime(2026, 11, 20, 22, 15),
+          end: DateTime(2026, 11, 20, 23),
+          channelId: '${ch.streamId}',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: EpgGuidePane(
+            channels: channels,
+            channelIndex: 0,
+            categoryTitle: 'NEWS',
+            windowStart: DateTime(2026, 11, 20, 22),
+            focusTime: now,
+            now: now,
+            epgFor: epg,
+            scrollController: controller,
+            onTapChannel: (_) {},
+            onTapProgram: (_, _) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Headlines'), findsWidgets);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+  });
 }
