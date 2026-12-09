@@ -195,6 +195,8 @@ class SeriesCatalog {
           info.posterUrl.isNotEmpty ? info.posterUrl : (fallback?.cover ?? ''),
       youtubeTrailer: info.youtubeTrailer,
       durationSecs: info.durationSecs,
+      tmdbId: info.tmdbId,
+      imdbId: info.imdbId,
     );
 
     final bySeason = <int, List<SeriesEpisode>>{};

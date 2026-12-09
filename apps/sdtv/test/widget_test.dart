@@ -9,14 +9,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sdtv_input/sdtv_input.dart';
 import 'package:sdtv_player/sdtv_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sdtv_core/sdtv_core.dart' show LiveChannel;
+import 'package:sdtv_core/sdtv_core.dart'
+    show LiveChannel, RatingsClient, TitleRatings;
 import 'package:sdtv/app.dart';
 import 'package:sdtv/services/screensaver_inhibitor.dart';
+import 'package:sdtv/services/ratings_cache.dart';
 import 'package:sdtv/services/settings_store.dart';
 import 'package:sdtv/state/session_controller.dart';
 import 'package:sdtv/services/display_prefs.dart';
 import 'package:sdtv/services/subtitle_prefs.dart';
 import 'package:sdtv/ui/widgets/vod_poster_tile.dart';
+import 'package:sdtv/ui/widgets/vod_title_pane.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -151,6 +154,31 @@ void main() {
     );
     await tester.pump();
     expect(railWidth(), greaterThan(100));
+  });
+
+  testWidgets('title page shows IMDb / Rotten Tomatoes / Metacritic', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final session = await _pumpDemo(tester);
+    await session.setGuideSection(GuideSection.movies);
+    await _pumpUntil(tester, find.text('Demo Feature'));
+
+    await tester.runAsync(() => session.setRatingsKey(omdb: 'abcd1234'));
+    await tester.tap(find.text('Demo Feature'));
+    await _pumpUntil(tester, find.text('Play Now'));
+    for (var i = 0; i < 20 && find.byType(RatingsRow).evaluate().isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    String? value(String label) =>
+        tester.widget<Text>(find.byKey(ValueKey('rating-$label'))).data;
+    expect(session.detailRatings?.imdb, '6.1');
+    expect(value('IMDb'), '6.1');
+    expect(value('Rotten Tomatoes'), '91%');
+    expect(value('Metacritic'), '70');
   });
 
   testWidgets('Play Now on a movie plays on mpv', (tester) async {
@@ -729,7 +757,24 @@ void main() {
     await tester.pump();
     expect(session.subtitleLanguage.label, 'English');
 
-    // LB/RB jump sections from anywhere: → About (rows).
+    // LB/RB jump sections from anywhere: → Ratings (rows).
+    await press(const SdtvPageDownIntent());
+    expect(_focusedMenuRow(), 'OMDb key');
+
+    // A opens the key box; the pad doesn't move behind it; B saves.
+    await press(const SdtvConfirmIntent());
+    await tester.pump();
+    expect(find.text('Paste or type the key'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '  abcd1234 ');
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    await press(const SdtvBackIntent());
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(find.text('Paste or type the key'), findsNothing);
+    expect(session.omdbKey, 'abcd1234');
+    expect(_focusedMenuRow(), 'OMDb key');
+    expect(find.text('OMDb key works'), findsOneWidget);
+
     await press(const SdtvPageDownIntent());
     expect(_focusedMenuRow(), 'About sdtv');
     // ← on a row with no value: back to the section list.
@@ -944,6 +989,34 @@ class _RecordingMpv extends ExternalMpvLauncher {
   }
 }
 
+/// OMDb stand-in: every title is "Holiday Touchdown", 6.1 / 91% / 70.
+class _FakeRatings extends RatingsClient {
+  _FakeRatings(String omdb, String tmdb) : super(omdbKey: omdb, tmdbKey: tmdb);
+
+  final asked = <String>[];
+
+  @override
+  Future<TitleRatings?> lookup({
+    required bool series,
+    String imdbId = '',
+    String tmdbId = '',
+    String title = '',
+    int year = 0,
+  }) async {
+    asked.add(imdbId.isNotEmpty ? imdbId : title);
+    return const TitleRatings(
+      imdbId: 'tt1234567',
+      imdb: '6.1',
+      rottenTomatoes: '91%',
+      metacritic: '70',
+    );
+  }
+
+  @override
+  Future<String?> imdbIdFromTmdb(String tmdbId, {required bool series}) async =>
+      'tt1234567';
+}
+
 Future<SessionController> _pumpDemo(
   WidgetTester tester, {
   ExternalMpvLauncher? mpv,
@@ -954,6 +1027,8 @@ Future<SessionController> _pumpDemo(
     settings: settings,
     externalMpv: mpv,
     screensaver: screensaver,
+    ratingsCache: RatingsCache.memory(),
+    ratingsClient: (omdb, tmdb) => _FakeRatings(omdb, tmdb),
   );
   await tester.pumpWidget(SdtvApp(session: session));
   // Let bootstrap land on login before connectDemo, or a late bootstrap

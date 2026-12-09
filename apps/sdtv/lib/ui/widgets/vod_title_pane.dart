@@ -23,6 +23,8 @@ class VodTitlePane extends StatelessWidget {
     this.favorited = false,
     this.artCache,
     this.artScope = '',
+    this.ratings,
+    this.ratingsNote,
   });
 
   final VodItem item;
@@ -36,6 +38,12 @@ class VodTitlePane extends StatelessWidget {
   final ArtworkCache? artCache;
   final String artScope;
 
+  /// IMDb / Rotten Tomatoes / Metacritic scores (Settings → Ratings).
+  final TitleRatings? ratings;
+
+  /// Why there are no scores, when worth saying (bad key, daily limit).
+  final String? ratingsNote;
+
   static const _posterAspect = 2 / 3;
 
   @override
@@ -45,7 +53,8 @@ class VodTitlePane extends StatelessWidget {
       if (info.released.isNotEmpty) info.released,
       if (info.genre.isNotEmpty) info.genre,
       if (info.durationSecs > 0) _durationLabel(info.durationSecs),
-      if (info.rating.isNotEmpty)
+      // The provider's own rating, unless real scores are shown below.
+      if (info.rating.isNotEmpty && (ratings?.isEmpty ?? true))
         info.ratingSource.isEmpty
             ? info.rating
             : '${info.rating} · ${info.ratingSource}',
@@ -121,6 +130,18 @@ class VodTitlePane extends StatelessWidget {
                         style: theme.textTheme.titleSmall?.copyWith(
                           color: theme.colorScheme.primary,
                           fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                    if (ratings != null && !ratings!.isEmpty) ...[
+                      const SizedBox(height: 12),
+                      RatingsRow(ratings: ratings!),
+                    ] else if (ratingsNote != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        ratingsNote!,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.outline,
                         ),
                       ),
                     ],
@@ -365,4 +386,100 @@ String _durationLabel(int secs) {
   final m = (secs % 3600) ~/ 60;
   if (h > 0) return '${h}h ${m}m';
   return '${m}m';
+}
+
+/// IMDb, Rotten Tomatoes and Metacritic scores as labelled badges.
+class RatingsRow extends StatelessWidget {
+  const RatingsRow({super.key, required this.ratings});
+
+  final TitleRatings ratings;
+
+  @override
+  Widget build(BuildContext context) {
+    final rt = int.tryParse(ratings.rottenTomatoes.replaceAll('%', ''));
+    final mc = int.tryParse(ratings.metacritic);
+    return Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      children: [
+        if (ratings.imdb.isNotEmpty)
+          _Badge(
+            label: 'IMDb',
+            value: ratings.imdb,
+            labelBg: const Color(0xFFF5C518),
+            labelFg: Colors.black,
+          ),
+        if (ratings.rottenTomatoes.isNotEmpty)
+          _Badge(
+            label: 'Rotten Tomatoes',
+            value: ratings.rottenTomatoes,
+            // Fresh (60%+) red, rotten green, as on the site.
+            labelBg: (rt ?? 0) >= 60
+                ? const Color(0xFFFA320A)
+                : const Color(0xFF0AC855),
+            labelFg: Colors.white,
+          ),
+        if (ratings.metacritic.isNotEmpty)
+          _Badge(
+            label: 'Metacritic',
+            value: ratings.metacritic,
+            labelBg: (mc ?? 0) >= 61
+                ? const Color(0xFF00CE7A)
+                : (mc ?? 0) >= 40
+                ? const Color(0xFFFFBD3F)
+                : const Color(0xFFFF6874),
+            labelFg: Colors.black,
+          ),
+      ],
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({
+    required this.label,
+    required this.value,
+    required this.labelBg,
+    required this.labelFg,
+  });
+
+  final String label;
+  final String value;
+  final Color labelBg;
+  final Color labelFg;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            color: labelBg,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: labelFg,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          Container(
+            color: theme.colorScheme.surfaceContainerHighest,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Text(
+              value,
+              key: ValueKey('rating-$label'),
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

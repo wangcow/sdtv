@@ -57,6 +57,8 @@ class SettingsStore {
   static const _kAudioLang = 'player.audioLang';
   static const _kLivePicture = 'player.livePicture';
   static const _kUiSize = 'display.uiSize';
+  static const _kOmdbKey = 'ratings.omdbKey';
+  static const _kTmdbKey = 'ratings.tmdbKey';
 
   static String? _linuxDataHome() {
     final xdg = Platform.environment['XDG_DATA_HOME'];
@@ -135,6 +137,19 @@ class SettingsStore {
   );
 
   Future<void> setUiSize(UiSize s) => _prefs.setString(_kUiSize, s.name);
+
+  /// Settings → Ratings: the user's own OMDb key (omdbapi.com). Empty: off.
+  String get omdbKey => _prefs.getString(_kOmdbKey) ?? '';
+
+  Future<void> setOmdbKey(String key) =>
+      _prefs.setString(_kOmdbKey, key.trim());
+
+  /// Settings → Ratings: the user's own TMDB API key (v3). Optional: turns
+  /// a provider's TMDB id into the exact IMDb title.
+  String get tmdbKey => _prefs.getString(_kTmdbKey) ?? '';
+
+  Future<void> setTmdbKey(String key) =>
+      _prefs.setString(_kTmdbKey, key.trim());
 
   bool get useDemo => _prefs.getBool(_kUseDemo) ?? true;
 

@@ -110,6 +110,11 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   final _episodeScroll = ScrollController();
   final _epgScroll = ScrollController();
   final _searchCtrl = TextEditingController();
+
+  /// Settings → Ratings key box open: 'omdb' or 'tmdb'.
+  String? _keyEntry;
+  final _keyCtrl = TextEditingController();
+  final _keyFocus = FocusNode(debugLabel: 'api key');
   final _searchFocus = FocusNode();
 
   DateTime? _lastNavAt;
@@ -240,6 +245,26 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
             : 'Softer, lightest on the Deck',
       ),
       MenuEntry(
+        'omdb_key',
+        Icons.star_half_rounded,
+        'OMDb key',
+        section: 'Ratings',
+        opens: true,
+        subtitle: session.omdbKey.isEmpty
+            ? 'Off · a free key from omdbapi.com shows IMDb, '
+                  'Rotten Tomatoes and Metacritic scores'
+            : (session.ratingsKeyStatus ?? 'Set · ${_masked(session.omdbKey)}'),
+      ),
+      MenuEntry(
+        'tmdb_key',
+        Icons.movie_filter_outlined,
+        'TMDB key (optional)',
+        opens: true,
+        subtitle: session.tmdbKey.isEmpty
+            ? 'Matches titles exactly when your provider sends TMDB ids'
+            : 'Set · ${_masked(session.tmdbKey)}',
+      ),
+      MenuEntry(
         'about',
         Icons.info_outline_rounded,
         'About sdtv',
@@ -259,6 +284,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   SessionController get session => widget.session;
+
+  /// A key as dots plus its last 4 characters.
+  static String _masked(String key) =>
+      key.length <= 4 ? '••••' : '••••${key.substring(key.length - 4)}';
 
   /// Size sdtv is drawn at, in screen pixels. Below the TV's own size
   /// (e.g. 1280×800 on a 1080p TV) Steam stretches it and text looks blocky.
@@ -282,7 +311,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       _manageCatsOpen ||
       _searchOpen ||
       _switchSourceOpen ||
-      _unfavOpen;
+      _unfavOpen ||
+      _keyEntry != null;
 
   bool _acceptNav() {
     final now = DateTime.now();
@@ -423,6 +453,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     _searchCtrl.removeListener(_onSearchQueryChanged);
     SdtvTextFocusRegistry.unregister(_searchFocus);
     _searchCtrl.dispose();
+    _keyCtrl.dispose();
+    _keyFocus.dispose();
     _searchFocus.onKeyEvent = null;
     _searchFocus.dispose();
     _catScroll.dispose();
@@ -793,6 +825,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   void _moveVertical(int delta) {
+    // The key box has the pad's text cursor; nothing else moves.
+    if (_keyEntry != null) return;
     // Watching + menu open: D-pad navigates the pause menu (not volume).
     if (session.isWatchMenuActive && !_overlayOpen) {
       unawaited(session.watchMenuMove(delta));
@@ -1019,6 +1053,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   void _moveHorizontal(int delta) {
+    // The key box has the pad's text cursor; nothing else moves.
+    if (_keyEntry != null) return;
     // Search page: ←/→ along the focused row.
     if (_searchOpen) {
       if (!_searchBrowseResults || _searchRows.isEmpty) return;
@@ -1120,6 +1156,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   void _onPage(int delta) {
+    // The key box has the pad's text cursor; nothing else moves.
+    if (_keyEntry != null) return;
     // Error menu on a live channel: LB/RB zaps away instead of moving rows.
     if (session.watchStallOpen && !session.watchingVod) {
       unawaited(session.watchZapFromError(delta));
@@ -1224,6 +1262,9 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       return;
     }
     _lastActivateAt = now;
+
+    // The key box: A types on the Steam keyboard; B or Enter saves.
+    if (_keyEntry != null) return;
 
     // While mpv is up: A drives the Flutter HUD. ☰ opens the subs/audio menu.
     if (session.isWatchingExternal) {
@@ -1384,6 +1425,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   /// While watching: B closes the watch menu, or moves HUD focus to Back,
   /// or quits when the HUD is hidden or Back is already focused.
   void _onBack() {
+    if (_keyEntry != null) {
+      _saveKeyEntry();
+      return;
+    }
     if (session.isWatchingExternal) {
       if (session.watchStallOpen || session.isWatchMenuActive) {
         unawaited(session.watchBack());
@@ -2011,7 +2056,30 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   bool get _settingsOnTop =>
-      _settingsOpen && !_switchSourceOpen && !_manageCatsOpen && !_aboutOpen;
+      _settingsOpen &&
+      !_switchSourceOpen &&
+      !_manageCatsOpen &&
+      !_aboutOpen &&
+      _keyEntry == null;
+
+  void _openKeyEntry(String which) {
+    _keyCtrl.text = which == 'omdb' ? session.omdbKey : session.tmdbKey;
+    setState(() => _keyEntry = which);
+  }
+
+  /// B (or Enter) in the key box: save what's there and close it. An empty
+  /// box turns that key off.
+  void _saveKeyEntry() {
+    final which = _keyEntry;
+    if (which == null) return;
+    final text = _keyCtrl.text.trim();
+    setState(() => _keyEntry = null);
+    unawaited(
+      which == 'omdb'
+          ? session.setRatingsKey(omdb: text)
+          : session.setRatingsKey(tmdb: text),
+    );
+  }
 
   Future<void> _runSettingsAction(String id) async {
     if (id != 'signout') {
@@ -2037,6 +2105,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         await session.toggleLivePicture();
       case 'ui_size':
         await session.nextUiSize();
+      case 'omdb_key':
+        _openKeyEntry('omdb');
+      case 'tmdb_key':
+        _openKeyEntry('tmdb');
       case 'about':
         setState(() => _aboutOpen = true);
       case 'signout':
@@ -2595,6 +2667,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         favorited: session.isVodFavorite(item),
         artCache: session.artwork,
         artScope: session.prefsScope,
+        ratings: session.detailRatings,
+        ratingsNote: session.detailRatingsNote,
         onAction: (id) => unawaited(_runVodDetailActionId(id)),
       );
     }
@@ -2752,6 +2826,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         favorited: show != null && session.isSeriesFavorite(show),
         artCache: session.artwork,
         artScope: session.prefsScope,
+        ratings: session.detailRatings,
+        ratingsNote: session.detailRatingsNote,
         onAction: (id) => unawaited(_runVodDetailActionId(id)),
       );
     }
@@ -3497,6 +3573,22 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                       _settingsInRows = false;
                       _disarmSignOut();
                     }),
+                  ),
+                ),
+
+              // —— Settings → Ratings: key box ——
+              if (_keyEntry != null)
+                Positioned.fill(
+                  child: ApiKeyEntryPage(
+                    title: _keyEntry == 'omdb' ? 'OMDb key' : 'TMDB key',
+                    help: _keyEntry == 'omdb'
+                        ? 'Get a free key at omdbapi.com/apikey.aspx '
+                              '(1,000 lookups a day). It arrives by email.'
+                        : 'Free at themoviedb.org → Settings → API. '
+                              'Use the "API Key", not the read access token.',
+                    controller: _keyCtrl,
+                    focusNode: _keyFocus,
+                    onSubmit: _saveKeyEntry,
                   ),
                 ),
 

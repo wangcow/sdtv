@@ -14,6 +14,8 @@ class VodInfo {
     this.posterUrl = '',
     this.youtubeTrailer = '',
     this.durationSecs = 0,
+    this.tmdbId = '',
+    this.imdbId = '',
   });
 
   final String title;
@@ -29,6 +31,36 @@ class VodInfo {
   /// YouTube video id or a full http(s) URL.
   final String youtubeTrailer;
   final int durationSecs;
+
+  /// The Movie Database id from the provider (`tmdb_id`), digits only.
+  final String tmdbId;
+
+  /// IMDb id (`tt1234567`) when the provider sends one.
+  final String imdbId;
+
+  /// Release year from [released] or a "(2026)" in the title; 0 if none.
+  int get year {
+    final m =
+        RegExp(r'\b(19|20)\d{2}\b').firstMatch(released) ??
+        RegExp(r'\((19|20)\d{2}\)').firstMatch(title);
+    if (m == null) return 0;
+    return int.parse(m.group(0)!.replaceAll(RegExp(r'[()]'), ''));
+  }
+
+  /// [title] without a trailing "(2026)" or similar.
+  String get bareTitle =>
+      title.replaceFirst(RegExp(r'\s*\((19|20)\d{2}\)\s*$'), '').trim();
+
+  /// Digits of a TMDB id (`"tmdb_id": 12345`, `"12345"`, or a URL).
+  static String cleanTmdbId(Object? raw) {
+    final m = RegExp(r'\d+').firstMatch('${raw ?? ''}');
+    final id = m?.group(0) ?? '';
+    return id == '0' ? '' : id;
+  }
+
+  /// `tt…` id from a bare id or an imdb.com URL.
+  static String cleanImdbId(Object? raw) =>
+      RegExp(r'tt\d{5,10}').firstMatch('${raw ?? ''}')?.group(0) ?? '';
 
   bool get hasTrailer => youtubeTrailer.trim().isNotEmpty;
 
@@ -109,13 +141,13 @@ class VodInfo {
     final title = s(info['name']).isNotEmpty
         ? s(info['name'])
         : (s(movie['name']).isNotEmpty
-            ? s(movie['name'])
-            : (fallback?.name ?? ''));
+              ? s(movie['name'])
+              : (fallback?.name ?? ''));
     final plot = s(info['plot']).isNotEmpty
         ? s(info['plot'])
         : (s(info['description']).isNotEmpty
-            ? s(info['description'])
-            : (fallback?.plot ?? ''));
+              ? s(info['description'])
+              : (fallback?.plot ?? ''));
     final actorsRaw = s(info['actors']).isNotEmpty
         ? s(info['actors'])
         : s(info['cast']);
@@ -127,15 +159,15 @@ class VodInfo {
     final rating = s(info['rating']).isNotEmpty
         ? s(info['rating'])
         : (s(info['rating_5based']).isNotEmpty
-            ? s(info['rating_5based'])
-            : (fallback?.rating ?? ''));
+              ? s(info['rating_5based'])
+              : (fallback?.rating ?? ''));
     final poster = s(info['movie_image']).isNotEmpty
         ? s(info['movie_image'])
         : (s(info['cover_big']).isNotEmpty
-            ? s(info['cover_big'])
-            : (s(info['cover']).isNotEmpty
-                ? s(info['cover'])
-                : (fallback?.streamIcon ?? '')));
+              ? s(info['cover_big'])
+              : (s(info['cover']).isNotEmpty
+                    ? s(info['cover'])
+                    : (fallback?.streamIcon ?? '')));
     final trailer = s(info['youtube_trailer']).isNotEmpty
         ? s(info['youtube_trailer'])
         : s(info['trailer']);
@@ -156,6 +188,14 @@ class VodInfo {
       posterUrl: poster,
       youtubeTrailer: trailer,
       durationSecs: duration,
+      tmdbId: cleanTmdbId(
+        s(info['tmdb_id']).isNotEmpty
+            ? info['tmdb_id']
+            : (s(info['tmdb']).isNotEmpty ? info['tmdb'] : movie['tmdb_id']),
+      ),
+      imdbId: cleanImdbId(
+        s(info['imdb_id']).isNotEmpty ? info['imdb_id'] : info['imdb_url'],
+      ),
     );
   }
 }

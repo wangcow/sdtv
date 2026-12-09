@@ -8,6 +8,7 @@ import 'package:sdtv_player/sdtv_player.dart';
 import '../services/mock_client_factory.dart';
 import '../services/artwork_cache.dart';
 import '../services/display_prefs.dart';
+import '../services/ratings_cache.dart';
 import '../services/epg_disk_cache.dart';
 import '../services/open_external_url.dart';
 import '../services/saved_source.dart';
@@ -42,7 +43,13 @@ class SessionController extends ChangeNotifier {
     ExternalMpvLauncher? externalMpv,
     ScreenSaverInhibitor? screensaver,
     SleepWatcher? sleep,
+    RatingsCache? ratingsCache,
+    RatingsClient Function(String omdbKey, String tmdbKey)? ratingsClient,
   }) : _settings = settings,
+       _ratingsCache = ratingsCache ?? RatingsCache(),
+       _ratingsClientFactory =
+           ratingsClient ??
+           ((omdb, tmdb) => RatingsClient(omdbKey: omdb, tmdbKey: tmdb)),
        artwork = artwork ?? ArtworkCache(),
        _epgDisk = epgDisk ?? EpgDiskCache(),
        externalMpv = externalMpv ?? ExternalMpvLauncher(),
@@ -169,6 +176,106 @@ class SessionController extends ChangeNotifier {
 
   SubtitleLanguage? get audioLanguage => _settings.audioLanguage;
   LivePicture get livePicture => _settings.livePicture;
+
+  // —— Ratings (OMDb, optional TMDB) ——
+
+  final RatingsCache _ratingsCache;
+  final RatingsClient Function(String omdbKey, String tmdbKey)
+  _ratingsClientFactory;
+  RatingsClient? _ratingsClient;
+
+  /// Scores for the open title page; null until looked up (or none).
+  TitleRatings? detailRatings;
+
+  /// Why the open title has no scores, when it's worth saying (bad key,
+  /// daily limit); null otherwise.
+  String? detailRatingsNote;
+
+  /// Result of checking a key just saved in Settings → Ratings.
+  String? ratingsKeyStatus;
+
+  String get omdbKey => _settings.omdbKey;
+  String get tmdbKey => _settings.tmdbKey;
+
+  RatingsClient? get _ratings {
+    if (omdbKey.isEmpty) return null;
+    return _ratingsClient ??= _ratingsClientFactory(omdbKey, tmdbKey);
+  }
+
+  /// Settings → Ratings: save a key, then check it with one lookup.
+  Future<void> setRatingsKey({String? omdb, String? tmdb}) async {
+    if (omdb != null) await _settings.setOmdbKey(omdb);
+    if (tmdb != null) await _settings.setTmdbKey(tmdb);
+    _ratingsClient?.close();
+    _ratingsClient = null;
+    await _ratingsCache.forgetMisses();
+    ratingsKeyStatus = null;
+    notifyListeners();
+    final client = _ratings;
+    if (client == null) return;
+    try {
+      // The Shawshank Redemption: on OMDb for as long as OMDb has existed.
+      if (omdb != null) {
+        final r = await client.lookup(series: false, imdbId: 'tt0111161');
+        ratingsKeyStatus = r == null
+            ? 'OMDb answered, no data'
+            : 'OMDb key works';
+      }
+      if (tmdb != null && tmdbKey.isNotEmpty) {
+        final id = await client.imdbIdFromTmdb('278', series: false);
+        ratingsKeyStatus = id == null
+            ? 'TMDB key: no answer'
+            : 'TMDB key works';
+      }
+    } on RatingsException catch (e) {
+      ratingsKeyStatus = _ratingsProblemText(e.problem);
+    }
+    notifyListeners();
+  }
+
+  static String _ratingsProblemText(RatingsProblem p) => switch (p) {
+    RatingsProblem.badKey => 'Key refused · check Settings → Ratings',
+    RatingsProblem.limitReached => 'OMDb daily limit reached · back tomorrow',
+    RatingsProblem.unavailable => 'Ratings unavailable right now',
+  };
+
+  /// Scores for the title page showing [info]; [isCurrent] says whether
+  /// that page is still open when the answer comes back.
+  Future<void> _loadDetailRatings(
+    VodInfo info, {
+    required bool series,
+    required bool Function() isCurrent,
+  }) async {
+    final client = _ratings;
+    if (client == null) return;
+    final key = RatingsCache.keyFor(info, series: series);
+    final cached = await _ratingsCache.get(key);
+    if (!isCurrent()) return;
+    if (cached != null) {
+      detailRatings = cached.ratings;
+      notifyListeners();
+      return;
+    }
+    try {
+      final r = await client.lookup(
+        series: series,
+        imdbId: info.imdbId,
+        tmdbId: info.tmdbId,
+        title: info.bareTitle,
+        year: info.year,
+      );
+      await _ratingsCache.put(key, r);
+      if (!isCurrent()) return;
+      detailRatings = r;
+    } on RatingsException catch (e) {
+      debugPrint('sdtv: ratings lookup: $e');
+      if (!isCurrent()) return;
+      if (e.problem != RatingsProblem.unavailable) {
+        detailRatingsNote = _ratingsProblemText(e.problem);
+      }
+    }
+    notifyListeners();
+  }
 
   /// Settings → Display: how big the interface is drawn.
   UiSize get uiSize => _settings.uiSize;
@@ -2736,6 +2843,8 @@ class SessionController extends ChangeNotifier {
     seriesCatalog = cached;
     vodDetail = cached?.info ?? VodInfo.fromVodItem(item.asVodItem);
     vodDetailLoading = cached == null;
+    detailRatings = null;
+    detailRatingsNote = null;
     notifyListeners();
     final client = _client;
     if (client == null) {
@@ -2755,6 +2864,14 @@ class SessionController extends ChangeNotifier {
     if (seriesDetailItem?.seriesId != item.seriesId) return;
     vodDetailLoading = false;
     notifyListeners();
+    final info = vodDetail;
+    if (info != null) {
+      await _loadDetailRatings(
+        info,
+        series: true,
+        isCurrent: () => seriesDetailItem?.seriesId == item.seriesId,
+      );
+    }
   }
 
   /// Episode list for [item], from cache or `get_series_info`.
@@ -2999,6 +3116,8 @@ class SessionController extends ChangeNotifier {
     vodDetailItem = item;
     vodDetail = _vodInfoCache[item.streamId] ?? VodInfo.fromVodItem(item);
     vodDetailLoading = !_vodInfoCache.containsKey(item.streamId);
+    detailRatings = null;
+    detailRatingsNote = null;
     notifyListeners();
     final client = _client;
     if (client == null) {
@@ -3017,6 +3136,16 @@ class SessionController extends ChangeNotifier {
     if (vodDetailItem?.streamId != item.streamId) return;
     vodDetailLoading = false;
     notifyListeners();
+    final info = vodDetail;
+    if (info != null) {
+      await _loadDetailRatings(
+        info,
+        series: false,
+        isCurrent: () =>
+            seriesDetailItem == null &&
+            vodDetailItem?.streamId == item.streamId,
+      );
+    }
   }
 
   void closeVodDetail() {

@@ -98,6 +98,23 @@ Deck wakes, so nothing plays while the TV reconnects. Press **A** on Play
 to carry on: a live channel reconnects at the live point; a movie or
 episode continues where it paused.
 
+## Ratings (IMDb, Rotten Tomatoes, Metacritic)
+
+Movie and show pages can show IMDb, Rotten Tomatoes and Metacritic scores.
+They come from OMDb, which needs a free key of your own:
+
+1. Get one at <https://www.omdbapi.com/apikey.aspx> (free, 1,000 lookups a
+   day). The key arrives by email; click the activation link in it.
+2. **☰ → Settings → Ratings → OMDb key**: type it with the Steam keyboard
+   (**STEAM + X**) or paste it, then **B**. The row says *OMDb key works*
+   once it checks out.
+3. Optional: a free TMDB key (<https://www.themoviedb.org> → Settings → API,
+   the *API Key*) in **TMDB key** finds the exact title when your provider
+   sends TMDB ids. Without it, sdtv matches on title and year.
+
+Scores are looked up when you open a title and kept for two weeks in
+`~/.cache/sdtv/ratings.json`. Clear a key to turn ratings off.
+
 ## Connecting to your provider
 
 **Connect to provider** asks for:
@@ -200,3 +217,6 @@ the guide and the normal screensaver timer applies again.
 
 - Credentials stay on-device (local app data under `~/.local/share`).
 - No Wangcow cloud login is required for core playback.
+- With an OMDb key set, opening a title sends its IMDb id (or title and year)
+  to omdbapi.com, and with a TMDB key its TMDB id to themoviedb.org. Nothing
+  else about you or your provider is sent.
