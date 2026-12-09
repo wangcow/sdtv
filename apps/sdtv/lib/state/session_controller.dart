@@ -2498,9 +2498,10 @@ class SessionController extends ChangeNotifier {
     return kFavoritesCategoryId;
   }
 
-  /// Cold start: last LIVE/MOVIES tab, not last-played / last-search category.
-  /// Live always opens on ★ Favorites (or first visible). Movies restores
-  /// the last VOD category you were actually browsing.
+  /// Cold start: last LIVE/MOVIES/TV SHOWS tab. Live opens on the category
+  /// of the last channel played (the guide then focuses that channel), else
+  /// ★ Favorites or the first visible category. Movies restores the last
+  /// VOD category you were browsing.
   void applyGuideLanding() {
     final m = _settings.guideLanding(prefsScope);
     final section = m['section'];
@@ -2512,6 +2513,14 @@ class SessionController extends ChangeNotifier {
       guideSection = GuideSection.live;
     }
     selectedCategoryId = _defaultCategoryId(categories);
+    if (guideSection == GuideSection.live) {
+      final fallback = selectedCategoryId;
+      if (!applyLastPlayedSelection() ||
+          !browseCategories.any((c) => c.categoryId == selectedCategoryId)) {
+        // Gone, hidden, or not a guide category any more.
+        selectedCategoryId = fallback;
+      }
+    }
     _applySavedVodCategory(m['vodCategoryId']);
     _applySavedSeriesCategory(m['seriesCategoryId']);
     debugPrint(

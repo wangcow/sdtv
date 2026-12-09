@@ -314,8 +314,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     }
   }
 
-  /// Land on last LIVE/MOVIES tab. Live opens on ★ Favorites (or first
-  /// visible cat), not last-played / last-search. Stay on the category column.
+  /// Land on last LIVE/MOVIES tab. Live opens on the last channel played,
+  /// focused in its category; otherwise the category column.
   void _restoreGuideLanding() {
     if (_didRestoreLanding) return;
     final movies = _isMovies;
@@ -352,6 +352,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       if (i >= 0) catIdx = i;
     }
     _indexCategoryId = sel;
+    final lastIdx = (!movies && !series) ? session.lastPlayedChannelIndex : -1;
 
     debugPrint(
       'sdtv: restore landing section=${session.guideSection.name} '
@@ -360,8 +361,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
 
     setState(() {
       _catIndex = catIdx;
-      _chanIndex = 0;
-      _column = 0;
+      _chanIndex = lastIdx >= 0 ? lastIdx : 0;
+      _column = lastIdx >= 0 ? 1 : 0;
       _sectionFocus = false;
       if (!movies && !series) {
         final now = DateTime.now();
@@ -369,9 +370,15 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         _epgFocusTime = now;
       }
     });
+    if (lastIdx >= 0) _rememberChanIndex();
     _syncEpgClock();
     if (!movies && !series) {
-      session.prefetchFullEpgAround(session.channelsInCategory, 0);
+      session.prefetchFullEpgAround(session.channelsInCategory, _chanIndex);
+    }
+    if (lastIdx > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToEpgIndex(lastIdx);
+      });
     }
 
     if (catIdx > 0) {

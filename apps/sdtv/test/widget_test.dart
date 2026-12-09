@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sdtv_input/sdtv_input.dart';
 import 'package:sdtv_player/sdtv_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sdtv_core/sdtv_core.dart' show LiveChannel;
 import 'package:sdtv/app.dart';
 import 'package:sdtv/services/screensaver_inhibitor.dart';
 import 'package:sdtv/services/settings_store.dart';
@@ -40,6 +41,32 @@ void main() {
     expect(find.text('Continue with demo playlist'), findsOneWidget);
     expect(find.text('Product of the Wangcow Corporation'), findsOneWidget);
   });
+
+  for (final (cat, id, name) in [
+    ('1', 104, 'Mock Entertainment 2'),
+    ('3', 102, 'Mock Sports HD'),
+  ]) {
+    testWidgets('cold start lands on the last channel played: $name', (
+      tester,
+    ) async {
+      await _useWideSurface(tester);
+      SharedPreferences.setMockInitialValues({
+        'last_played.v1': jsonEncode({
+          'demo': {'categoryId': cat, 'favoriteKey': 'i:$id', 'name': name},
+        }),
+      });
+      final session = await _pumpDemo(tester);
+      await _pumpFor(tester, const Duration(milliseconds: 400));
+
+      expect(session.selectedCategoryId, cat);
+      final info = find.byWidgetPredicate(
+        (w) => w.runtimeType.toString() == '_InfoPanel',
+      );
+      // The info panel describes the focused channel.
+      final shown = (info.evaluate().single.widget as dynamic).channel;
+      expect((shown as LiveChannel).name, name);
+    });
+  }
 
   testWidgets('demo connect reaches live browse', (tester) async {
     await _useWideSurface(tester);
