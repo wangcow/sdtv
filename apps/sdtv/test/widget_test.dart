@@ -156,6 +156,46 @@ void main() {
     expect(railWidth(), greaterThan(100));
   });
 
+  testWidgets('LB/RB away from Live and back keeps its category', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final session = await _pumpDemo(tester);
+    await _pumpUntil(tester, find.text('Sports'));
+
+    // Pick Sports (tap = the pad's A on the category).
+    await tester.tap(find.text('Sports'));
+    await tester.pump();
+    final sportsId = session.selectedCategoryId;
+    String cursorOn() {
+      bool on(Widget w) {
+        if (w.runtimeType.toString() != '_CategoryRow') return false;
+        final d = w as dynamic;
+        return d.selected == true || d.dimSelected == true;
+      }
+
+      final row = tester.widgetList(find.byWidgetPredicate(on)).single;
+      return (row as dynamic).label as String;
+    }
+
+    expect(cursorOn(), 'Sports');
+
+    Future<void> bumper(Intent i) async {
+      await _pastActivateCooldown(tester);
+      _invoke(tester, find.byType(Scaffold).last, i);
+      await _pumpFor(tester, const Duration(milliseconds: 300));
+    }
+
+    await bumper(const SdtvPageDownIntent()); // → Movies
+    expect(session.guideSection, GuideSection.movies);
+    await bumper(const SdtvPageUpIntent()); // ← Live
+    expect(session.guideSection, GuideSection.live);
+
+    // The cursor is on Sports again, the category whose channels show.
+    expect(session.selectedCategoryId, sportsId);
+    expect(cursorOn(), 'Sports');
+  });
+
   testWidgets('title page shows IMDb / Rotten Tomatoes / Metacritic', (
     tester,
   ) async {

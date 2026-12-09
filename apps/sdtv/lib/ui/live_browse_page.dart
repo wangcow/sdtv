@@ -1037,6 +1037,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   Future<void> _switchSection(GuideSection section) async {
     if (session.guideSection == section) return;
     if (_vodDetailOpen || _seriesEpisodesOpen) session.closeVodDetail();
+    if (_isLive) _rememberChanIndex();
     await session.setGuideSection(section);
     if (!mounted) return;
     if (section == GuideSection.movies) {
@@ -1047,9 +1048,26 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       if (cats.isNotEmpty) session.selectSeriesCategory(cats.first.categoryId);
     }
     if (!mounted) return;
+    // Live keeps the category it was on: the cursor goes back to it (not to
+    // the top of the list, with the old category's channels still shown).
+    var catIdx = 0;
+    var chanIdx = 0;
+    if (section == GuideSection.live) {
+      final id = session.selectedCategoryId;
+      final i = session.browseCategories.indexWhere((c) => c.categoryId == id);
+      if (i >= 0) {
+        catIdx = i;
+        final n = session.channelsInCategory.length;
+        chanIdx = n == 0 ? 0 : (_chanIndexByCategory[id] ?? 0).clamp(0, n - 1);
+      } else if (session.browseCategories.isNotEmpty) {
+        _selectCategoryKeepingChanPos(
+          session.browseCategories.first.categoryId,
+        );
+      }
+    }
     setState(() {
-      _catIndex = 0;
-      _chanIndex = 0;
+      _catIndex = catIdx;
+      _chanIndex = chanIdx;
       _column = 0;
       _sectionFocus = true;
       _vodDetailOpen = false;
@@ -1063,6 +1081,16 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     _syncEpgClock();
     if (section == GuideSection.live) {
       session.prefetchFullEpgAround(session.channelsInCategory, _chanIndex);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollTo(
+          _catScroll,
+          _catIndex,
+          itemExtent: _catRowExtent,
+          headerExtent: _listHeaderExtent,
+        );
+        _scrollTo(_epgScroll, _chanIndex, itemExtent: kEpgRowExtent);
+      });
     }
   }
 
