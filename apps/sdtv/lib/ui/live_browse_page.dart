@@ -13,6 +13,8 @@ import '../state/session_controller.dart';
 import 'epg_grid.dart';
 import 'vod_grid.dart';
 import 'widgets/epg_guide_pane.dart';
+import '../state/home_rows.dart';
+import 'widgets/home_pane.dart';
 import 'widgets/menu_panels.dart';
 import 'widgets/mpv_flutter_hud.dart';
 import 'widgets/search_page.dart';
@@ -318,6 +320,16 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   bool get _isSeries => session.guideSection == GuideSection.series;
   bool get _isPosterGuide => _isMovies || _isSeries;
 
+  // —— Home tab (in front of Live TV / Movies / TV Shows) ——
+  bool _homeOpen = false;
+  int _homeRow = 0;
+  final Map<String, int> _homeCols = {};
+
+  /// A title page opened from Home: B goes back to Home.
+  bool _detailFromHome = false;
+  Future<void>? _homeVodLoad;
+  Future<void>? _homeSeriesLoad;
+
   bool get _overlayOpen =>
       _menuOpen ||
       _settingsOpen ||
@@ -340,6 +352,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   @override
   void initState() {
     super.initState();
+    _homeOpen = session.homeWasOpen;
+    if (_homeOpen) _sectionFocus = true;
     session.addListener(_onSession);
     _mpvKeys = session.externalMpv.keyPresses.listen(_onMpvKey);
     _searchCtrl.addListener(_onSearchQueryChanged);
@@ -953,6 +967,11 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       return;
     }
 
+    if (_homeOpen) {
+      _homeMoveVertical(delta);
+      return;
+    }
+
     if (_sectionFocus) {
       if (delta > 0) {
         setState(() => _sectionFocus = false);
@@ -1024,18 +1043,119 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     return out;
   }
 
+  /// LB/RB (or ←→ on the tabs): Home ⇄ Live TV ⇄ Movies ⇄ TV Shows.
   Future<void> _cycleSection(int delta) async {
     final order = _sectionOrder;
-    if (order.length < 2) return;
-    var i = order.indexOf(session.guideSection);
-    if (i < 0) i = 0;
-    i = (i + delta) % order.length;
-    if (i < 0) i += order.length;
-    await _switchSection(order[i]);
+    final n = order.length + 1; // Home first
+    var i = _homeOpen ? 0 : order.indexOf(session.guideSection) + 1;
+    if (i <= 0 && !_homeOpen) i = 1;
+    i = ((i + delta) % n + n) % n;
+    if (i == 0) {
+      _openHome();
+      return;
+    }
+    final section = order[i - 1];
+    if (_homeOpen) {
+      _setHomeOpen(false);
+      if (section == session.guideSection) {
+        setState(() => _sectionFocus = true);
+        _syncEpgClock();
+        return;
+      }
+    }
+    await _switchSection(section);
+  }
+
+  void _setHomeOpen(bool open) {
+    setState(() => _homeOpen = open);
+    unawaited(session.setHomeOpen(open));
+    if (open) _loadHomeCatalogs();
+  }
+
+  void _openHome() {
+    if (_vodDetailOpen || _seriesEpisodesOpen) session.closeVodDetail();
+    if (_isLive) _rememberChanIndex();
+    _detailFromHome = false;
+    setState(() {
+      _vodDetailOpen = false;
+      _seriesEpisodesOpen = false;
+      _sectionFocus = true;
+    });
+    _setHomeOpen(true);
+  }
+
+  /// Home lists movies and shows, so it loads them (once) like their tabs.
+  void _loadHomeCatalogs() {
+    if (session.moviesAvailable && !session.vodCatalogReady) {
+      _homeVodLoad ??= session.loadVodCatalog().whenComplete(
+        () => _homeVodLoad = null,
+      );
+    }
+    if (session.seriesAvailable && !session.seriesCatalogReady) {
+      _homeSeriesLoad ??= session.loadSeriesCatalog().whenComplete(
+        () => _homeSeriesLoad = null,
+      );
+    }
+  }
+
+  HomeItem? get _homeFocusedItem {
+    final rows = session.homeRows;
+    if (rows.isEmpty) return null;
+    final row = rows[_homeRow.clamp(0, rows.length - 1)];
+    return row.items[(_homeCols[row.id] ?? 0).clamp(0, row.items.length - 1)];
+  }
+
+  void _homeMoveVertical(int delta) {
+    final rows = session.homeRows;
+    if (_sectionFocus) {
+      if (delta > 0 && rows.isNotEmpty) {
+        setState(() {
+          _sectionFocus = false;
+          _homeRow = _homeRow.clamp(0, rows.length - 1);
+        });
+      }
+      return;
+    }
+    if (!_acceptNav()) return;
+    if (rows.isEmpty || (delta < 0 && _homeRow <= 0)) {
+      setState(() => _sectionFocus = true);
+      return;
+    }
+    setState(() => _homeRow = (_homeRow + delta).clamp(0, rows.length - 1));
+  }
+
+  void _homeMoveHorizontal(int delta) {
+    final rows = session.homeRows;
+    if (rows.isEmpty || !_acceptNav()) return;
+    final row = rows[_homeRow.clamp(0, rows.length - 1)];
+    final c = (_homeCols[row.id] ?? 0).clamp(0, row.items.length - 1);
+    setState(
+      () => _homeCols[row.id] = (c + delta).clamp(0, row.items.length - 1),
+    );
+  }
+
+  Future<void> _openHomeItem() async {
+    final item = _homeFocusedItem;
+    if (item == null) return;
+    switch (item) {
+      case HomeChannel(:final channel):
+        await _playMpv(() => session.watchChannel(channel));
+      case HomeMovie(:final movie):
+        setState(() => _homeOpen = false);
+        await _jumpToMovie(movie.categoryId, movie);
+        _detailFromHome = _vodDetailOpen;
+        if (!_detailFromHome && mounted) setState(() => _homeOpen = true);
+      case HomeShow(:final show):
+        setState(() => _homeOpen = false);
+        await _jumpToSeries(show.categoryId, show);
+        _detailFromHome = _vodDetailOpen;
+        if (!_detailFromHome && mounted) setState(() => _homeOpen = true);
+    }
   }
 
   Future<void> _switchSection(GuideSection section) async {
     if (session.guideSection == section) return;
+    _detailFromHome = false;
     if (_vodDetailOpen || _seriesEpisodesOpen) session.closeVodDetail();
     if (_isLive) _rememberChanIndex();
     await session.setGuideSection(section);
@@ -1118,6 +1238,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     }
     if (_sectionFocus && !session.isWatchingExternal && !_overlayOpen) {
       unawaited(_cycleSection(delta > 0 ? 1 : -1));
+      return;
+    }
+    if (_homeOpen && !session.isWatchingExternal && !_overlayOpen) {
+      _homeMoveHorizontal(delta);
       return;
     }
 
@@ -1378,6 +1502,15 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       return;
     }
 
+    if (_homeOpen) {
+      if (_sectionFocus) {
+        if (session.homeRows.isNotEmpty) setState(() => _sectionFocus = false);
+        return;
+      }
+      await _openHomeItem();
+      return;
+    }
+
     if (_sectionFocus) {
       setState(() => _sectionFocus = false);
       return;
@@ -1533,6 +1666,11 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     }
     if (_vodDetailOpen) {
       _closeVodDetail();
+      return;
+    }
+    // Home: B goes up to the tabs.
+    if (_homeOpen) {
+      if (!_sectionFocus) setState(() => _sectionFocus = true);
       return;
     }
     // In channel / poster grid: step back to categories (don't open system menu).
@@ -1935,17 +2073,20 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     _enterChannelColumn();
   }
 
-  Future<void> _jumpSearchToMovies(GuideSearchHit hit) async {
-    final catId = hit.categoryId;
+  Future<void> _jumpSearchToMovies(GuideSearchHit hit) =>
+      _jumpToMovie(hit.categoryId, hit.vod);
+
+  /// The Movies tab on [catId], and [hitVod]'s page when given.
+  Future<void> _jumpToMovie(String? catId, VodItem? hitVod) async {
     if (catId == null || catId.isEmpty) return;
     await session.setGuideSection(GuideSection.movies);
     if (!mounted) return;
     session.selectVodCategory(catId);
     final list = session.vodInCategory;
     var idx = 0;
-    VodItem? title = hit.vod;
-    if (hit.vod != null && list.isNotEmpty) {
-      final i = list.indexWhere((v) => v.streamId == hit.vod!.streamId);
+    VodItem? title = hitVod;
+    if (hitVod != null && list.isNotEmpty) {
+      final i = list.indexWhere((v) => v.streamId == hitVod.streamId);
       idx = i >= 0 ? i : 0;
       if (i >= 0) title = list[i];
     } else {
@@ -1980,17 +2121,20 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     });
   }
 
-  Future<void> _jumpSearchToSeries(GuideSearchHit hit) async {
-    final catId = hit.categoryId;
+  Future<void> _jumpSearchToSeries(GuideSearchHit hit) =>
+      _jumpToSeries(hit.categoryId, hit.series);
+
+  /// The TV Shows tab on [catId], and [hitShow]'s page when given.
+  Future<void> _jumpToSeries(String? catId, SeriesItem? hitShow) async {
     if (catId == null || catId.isEmpty) return;
     await session.setGuideSection(GuideSection.series);
     if (!mounted) return;
     session.selectSeriesCategory(catId);
     final list = session.seriesInCategory;
     var idx = 0;
-    SeriesItem? title = hit.series;
-    if (hit.series != null && list.isNotEmpty) {
-      final i = list.indexWhere((s) => s.seriesId == hit.series!.seriesId);
+    SeriesItem? title = hitShow;
+    if (hitShow != null && list.isNotEmpty) {
+      final i = list.indexWhere((s) => s.seriesId == hitShow.seriesId);
       idx = i >= 0 ? i : 0;
       if (i >= 0) title = list[i];
     } else {
@@ -2500,11 +2644,17 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
 
   void _closeVodDetail() {
     session.closeVodDetail();
+    final toHome = _detailFromHome;
+    _detailFromHome = false;
     setState(() {
       _vodDetailOpen = false;
       _seriesEpisodesOpen = false;
       _vodDetailAction = 0;
       _column = 1;
+      if (toHome) {
+        _homeOpen = true;
+        _sectionFocus = false;
+      }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scrollToVodIndex(_chanIndex);
@@ -3167,7 +3317,45 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   /// The hint bar: what each button does on what is focused now.
+  Widget _buildHome() {
+    final rows = session.homeRows;
+    return HomePane(
+      rows: rows,
+      rowIndex: _homeRow.clamp(0, rows.isEmpty ? 0 : rows.length - 1),
+      colOf: (row) => _homeCols[row.id] ?? 0,
+      focused: !_sectionFocus,
+      loading:
+          (session.moviesAvailable && !session.vodCatalogReady) ||
+          (session.seriesAvailable && !session.seriesCatalogReady),
+      artCache: session.artwork,
+      artScope: session.prefsScope,
+      watched: (item) => switch (item) {
+        HomeMovie(:final movie) => session.isVodWatched(movie),
+        HomeShow(:final show) => session.isSeriesWatched(show),
+        HomeChannel() => false,
+      },
+      favorited: (item) => switch (item) {
+        HomeMovie(:final movie) => session.isVodFavorite(movie),
+        HomeShow(:final show) => session.isSeriesFavorite(show),
+        HomeChannel() => false,
+      },
+      onTap: (r, c) async {
+        setState(() {
+          _sectionFocus = false;
+          _homeRow = r;
+          _homeCols[rows[r].id] = c;
+        });
+        await _openHomeItem();
+      },
+    );
+  }
+
   String get _footerHint {
+    if (_homeOpen && !_sectionFocus) {
+      return _homeFocusedItem is HomeChannel
+          ? '↑↓ rows · ←→ channels · A watch · LB/RB tabs · ☰ menu'
+          : '↑↓ rows · ←→ titles · A details · LB/RB tabs · ☰ menu';
+    }
     if (_sectionFocus) {
       return '←→ tabs · ↓ back · ☰ menu';
     }
@@ -3334,22 +3522,28 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                           ),
                           const SizedBox(width: 28),
                           _SectionChip(
+                            label: 'HOME',
+                            selected: _homeOpen,
+                            focused: _sectionFocus && _homeOpen,
+                          ),
+                          const SizedBox(width: 4),
+                          _SectionChip(
                             label: 'LIVE TV',
-                            selected: _isLive,
-                            focused: _sectionFocus && _isLive,
+                            selected: !_homeOpen && _isLive,
+                            focused: _sectionFocus && !_homeOpen && _isLive,
                           ),
                           const SizedBox(width: 4),
                           _SectionChip(
                             label: 'MOVIES',
-                            selected: movies,
-                            focused: _sectionFocus && movies,
+                            selected: !_homeOpen && movies,
+                            focused: _sectionFocus && !_homeOpen && movies,
                           ),
                           if (session.seriesAvailable) ...[
                             const SizedBox(width: 4),
                             _SectionChip(
                               label: 'TV SHOWS',
-                              selected: series,
-                              focused: _sectionFocus && series,
+                              selected: !_homeOpen && series,
+                              focused: _sectionFocus && !_homeOpen && series,
                             ),
                           ],
                           // Build, playlist type and account live in
@@ -3358,203 +3552,216 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                       ),
                     ),
                     Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          // Live: the categories fold away while the pad is
-                          // in the channels, so names and the grid get the
-                          // room; ← brings them back. Kept laid out at full
-                          // width so the list keeps its scroll position.
-                          ClipRect(
-                            child: Align(
-                              alignment: Alignment.centerRight,
-                              widthFactor: _categoriesFolded ? 0 : 1,
-                              child: SizedBox(
-                                width: 250,
-                                child: ListView.builder(
-                                  controller: _catScroll,
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    8,
-                                    10,
-                                    24,
-                                  ),
-                                  itemCount: cats.length + 1,
-                                  itemBuilder: (context, index) {
-                                    if (index == 0) {
-                                      final hiddenN = session.hiddenCountFor(
-                                        session.guideSection,
-                                      );
-                                      return SizedBox(
-                                        height: _listHeaderExtent,
-                                        child: Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Text(
-                                            movies
-                                                ? (session.vodError ??
-                                                      (hiddenN > 0
-                                                          ? 'MOVIES · $hiddenN hidden'
-                                                          : 'MOVIES'))
-                                                : series
-                                                ? (session.seriesError ??
-                                                      (hiddenN > 0
-                                                          ? 'TV SHOWS · $hiddenN hidden'
-                                                          : 'TV SHOWS'))
-                                                : (hiddenN > 0
-                                                      ? 'CATEGORIES · $hiddenN hidden'
-                                                      : 'CATEGORIES'),
-                                            style: theme.textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color:
-                                                      theme.colorScheme.outline,
-                                                  letterSpacing: 1.1,
+                      child: _homeOpen
+                          ? _buildHome()
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Live: the categories fold away while the pad is
+                                // in the channels, so names and the grid get the
+                                // room; ← brings them back. Kept laid out at full
+                                // width so the list keeps its scroll position.
+                                ClipRect(
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    widthFactor: _categoriesFolded ? 0 : 1,
+                                    child: SizedBox(
+                                      width: 250,
+                                      child: ListView.builder(
+                                        controller: _catScroll,
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          8,
+                                          10,
+                                          24,
+                                        ),
+                                        itemCount: cats.length + 1,
+                                        itemBuilder: (context, index) {
+                                          if (index == 0) {
+                                            final hiddenN = session
+                                                .hiddenCountFor(
+                                                  session.guideSection,
+                                                );
+                                            return SizedBox(
+                                              height: _listHeaderExtent,
+                                              child: Align(
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  movies
+                                                      ? (session.vodError ??
+                                                            (hiddenN > 0
+                                                                ? 'MOVIES · $hiddenN hidden'
+                                                                : 'MOVIES'))
+                                                      : series
+                                                      ? (session.seriesError ??
+                                                            (hiddenN > 0
+                                                                ? 'TV SHOWS · $hiddenN hidden'
+                                                                : 'TV SHOWS'))
+                                                      : (hiddenN > 0
+                                                            ? 'CATEGORIES · $hiddenN hidden'
+                                                            : 'CATEGORIES'),
+                                                  style: theme
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color: theme
+                                                            .colorScheme
+                                                            .outline,
+                                                        letterSpacing: 1.1,
+                                                      ),
                                                 ),
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                    final i = index - 1;
-                                    // Show cursor even when focus is on the other column.
-                                    final selected = _catIndex == i;
-                                    final focused =
-                                        !_sectionFocus &&
-                                        _column == 0 &&
-                                        selected;
-                                    final isFavCat =
-                                        cats[i].categoryId ==
-                                        kFavoritesCategoryId;
-                                    final favN = movies
-                                        ? session.vodFavoriteCount
-                                        : series
-                                        ? session.seriesFavoriteCount
-                                        : session.favoriteCount;
-                                    return SizedBox(
-                                      height: _catRowExtent,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 4,
-                                        ),
-                                        child: _CategoryRow(
-                                          // The row draws its own star icon.
-                                          label: isFavCat
-                                              ? cats[i].categoryName
-                                                    .replaceFirst('★', '')
-                                                    .trim()
-                                              : cats[i].categoryName,
-                                          count: isFavCat && favN > 0
-                                              ? favN
-                                              : null,
-                                          icon: isFavCat
-                                              ? Icons.star_rounded
-                                              : null,
-                                          selected: focused,
-                                          dimSelected: selected && !focused,
-                                          onTap: () {
+                                              ),
+                                            );
+                                          }
+                                          final i = index - 1;
+                                          // Show cursor even when focus is on the other column.
+                                          final selected = _catIndex == i;
+                                          final focused =
+                                              !_sectionFocus &&
+                                              _column == 0 &&
+                                              selected;
+                                          final isFavCat =
+                                              cats[i].categoryId ==
+                                              kFavoritesCategoryId;
+                                          final favN = movies
+                                              ? session.vodFavoriteCount
+                                              : series
+                                              ? session.seriesFavoriteCount
+                                              : session.favoriteCount;
+                                          return SizedBox(
+                                            height: _catRowExtent,
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(
+                                                bottom: 4,
+                                              ),
+                                              child: _CategoryRow(
+                                                // The row draws its own star icon.
+                                                label: isFavCat
+                                                    ? cats[i].categoryName
+                                                          .replaceFirst('★', '')
+                                                          .trim()
+                                                    : cats[i].categoryName,
+                                                count: isFavCat && favN > 0
+                                                    ? favN
+                                                    : null,
+                                                icon: isFavCat
+                                                    ? Icons.star_rounded
+                                                    : null,
+                                                selected: focused,
+                                                dimSelected:
+                                                    selected && !focused,
+                                                onTap: () {
+                                                  setState(() {
+                                                    _catIndex = i;
+                                                    _column = 0;
+                                                    _sectionFocus = false;
+                                                  });
+                                                  if (movies) {
+                                                    session.selectVodCategory(
+                                                      cats[i].categoryId,
+                                                    );
+                                                  } else if (series) {
+                                                    session
+                                                        .selectSeriesCategory(
+                                                          cats[i].categoryId,
+                                                        );
+                                                  } else {
+                                                    _selectCategoryKeepingChanPos(
+                                                      cats[i].categoryId,
+                                                    );
+                                                  }
+                                                },
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (!_categoriesFolded)
+                                  VerticalDivider(
+                                    width: 1,
+                                    color: theme.colorScheme.outline.withValues(
+                                      alpha: 0.3,
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: movies
+                                      ? _moviesPane(theme, catTitle, vods)
+                                      : series
+                                      ? _seriesPane(theme, catTitle, shows)
+                                      : EpgGuidePane(
+                                          channels: channels,
+                                          channelIndex: _chanIndex,
+                                          categoryTitle: catTitle,
+                                          windowStart: _epgWindowNow,
+                                          focusTime: _epgFocusNow,
+                                          now: DateTime.now(),
+                                          epgFor: session.cachedFullEpg,
+                                          isFavorite: session.isFavorite,
+                                          artwork: session.artwork,
+                                          artworkScope: session.prefsScope,
+                                          scrollController: _epgScroll,
+                                          gridFocused:
+                                              !_sectionFocus && _column == 1,
+                                          m3u:
+                                              session.useM3u &&
+                                              !session.mockCatalog &&
+                                              !session.useDemo,
+                                          emptyMessage:
+                                              session.isFavoritesCategory
+                                              ? 'No favorites yet.\n'
+                                                    'Open any category · highlight a channel · Y to star'
+                                              : 'No channels in this category.',
+                                          onProgramWidth: (w) {
+                                            if ((w - _epgProgramWidth).abs() <
+                                                1) {
+                                              return;
+                                            }
+                                            _epgProgramWidth = w;
+                                          },
+                                          onTapChannel: (i) {
                                             setState(() {
-                                              _catIndex = i;
-                                              _column = 0;
+                                              _chanIndex = i;
+                                              _column = 1;
                                               _sectionFocus = false;
                                             });
-                                            if (movies) {
-                                              session.selectVodCategory(
-                                                cats[i].categoryId,
-                                              );
-                                            } else if (series) {
-                                              session.selectSeriesCategory(
-                                                cats[i].categoryId,
-                                              );
-                                            } else {
-                                              _selectCategoryKeepingChanPos(
-                                                cats[i].categoryId,
-                                              );
-                                            }
+                                            _rememberChanIndex();
+                                            session.prefetchFullEpgAround(
+                                              channels,
+                                              i,
+                                            );
+                                          },
+                                          onLongPressChannel: (i) {
+                                            setState(() {
+                                              _chanIndex = i;
+                                              _column = 1;
+                                              _sectionFocus = false;
+                                            });
+                                            _rememberChanIndex();
+                                            unawaited(_toggleFavorite());
+                                          },
+                                          onTapProgram: (i, p) {
+                                            setState(() {
+                                              _chanIndex = i;
+                                              _column = 1;
+                                              _sectionFocus = false;
+                                              _epgFocusTime =
+                                                  p.isLiveAt(DateTime.now())
+                                                  ? DateTime.now()
+                                                  : p.start.add(
+                                                      const Duration(
+                                                        minutes: 1,
+                                                      ),
+                                                    );
+                                            });
+                                            unawaited(_playFocusedLive());
                                           },
                                         ),
-                                      ),
-                                    );
-                                  },
                                 ),
-                              ),
+                              ],
                             ),
-                          ),
-                          if (!_categoriesFolded)
-                            VerticalDivider(
-                              width: 1,
-                              color: theme.colorScheme.outline.withValues(
-                                alpha: 0.3,
-                              ),
-                            ),
-                          Expanded(
-                            child: movies
-                                ? _moviesPane(theme, catTitle, vods)
-                                : series
-                                ? _seriesPane(theme, catTitle, shows)
-                                : EpgGuidePane(
-                                    channels: channels,
-                                    channelIndex: _chanIndex,
-                                    categoryTitle: catTitle,
-                                    windowStart: _epgWindowNow,
-                                    focusTime: _epgFocusNow,
-                                    now: DateTime.now(),
-                                    epgFor: session.cachedFullEpg,
-                                    isFavorite: session.isFavorite,
-                                    artwork: session.artwork,
-                                    artworkScope: session.prefsScope,
-                                    scrollController: _epgScroll,
-                                    gridFocused: !_sectionFocus && _column == 1,
-                                    m3u:
-                                        session.useM3u &&
-                                        !session.mockCatalog &&
-                                        !session.useDemo,
-                                    emptyMessage: session.isFavoritesCategory
-                                        ? 'No favorites yet.\n'
-                                              'Open any category · highlight a channel · Y to star'
-                                        : 'No channels in this category.',
-                                    onProgramWidth: (w) {
-                                      if ((w - _epgProgramWidth).abs() < 1) {
-                                        return;
-                                      }
-                                      _epgProgramWidth = w;
-                                    },
-                                    onTapChannel: (i) {
-                                      setState(() {
-                                        _chanIndex = i;
-                                        _column = 1;
-                                        _sectionFocus = false;
-                                      });
-                                      _rememberChanIndex();
-                                      session.prefetchFullEpgAround(
-                                        channels,
-                                        i,
-                                      );
-                                    },
-                                    onLongPressChannel: (i) {
-                                      setState(() {
-                                        _chanIndex = i;
-                                        _column = 1;
-                                        _sectionFocus = false;
-                                      });
-                                      _rememberChanIndex();
-                                      unawaited(_toggleFavorite());
-                                    },
-                                    onTapProgram: (i, p) {
-                                      setState(() {
-                                        _chanIndex = i;
-                                        _column = 1;
-                                        _sectionFocus = false;
-                                        _epgFocusTime =
-                                            p.isLiveAt(DateTime.now())
-                                            ? DateTime.now()
-                                            : p.start.add(
-                                                const Duration(minutes: 1),
-                                              );
-                                      });
-                                      unawaited(_playFocusedLive());
-                                    },
-                                  ),
-                          ),
-                        ],
-                      ),
                     ),
                     _HintBar(hint: _footerHint),
                   ],

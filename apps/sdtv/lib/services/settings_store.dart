@@ -58,6 +58,7 @@ class SettingsStore {
   static const _kLivePicture = 'player.livePicture';
   static const _kUiSize = 'display.uiSize';
   static const _kOmdbKey = 'ratings.omdbKey';
+  static const _kHomeOpen = 'ui.homeOpen';
   static const _kTmdbKey = 'ratings.tmdbKey';
 
   static String? _linuxDataHome() {
@@ -137,6 +138,11 @@ class SettingsStore {
   );
 
   Future<void> setUiSize(UiSize s) => _prefs.setString(_kUiSize, s.name);
+
+  /// The Home tab was open when sdtv last left it (cold start lands there).
+  bool get homeOpen => _prefs.getBool(_kHomeOpen) ?? false;
+
+  Future<void> setHomeOpen(bool open) => _prefs.setBool(_kHomeOpen, open);
 
   /// Settings → Ratings: the user's own OMDb key (omdbapi.com). Empty: off.
   String get omdbKey => _prefs.getString(_kOmdbKey) ?? '';

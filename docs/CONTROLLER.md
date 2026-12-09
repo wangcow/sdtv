@@ -4,11 +4,17 @@
 
 Couch navigation is the core product requirement. Every screen must work with a **gamepad** and a **keyboard** (desktop users).
 
+## Home
+
+**HOME** is the first tab, before Live TV. **LB/RB** (or **←→** on the tabs) reach it from any tab, and sdtv opens on it when you left it there. Its rows, top to bottom, each left out when empty: **Continue watching** (movies part-way through, shows with a next episode; newest first) · **Favorite channels** · **Recently added movies** and **New episodes & shows** (the provider's `added` / `last_modified` dates; missing when the provider sends none) · **Your movies & shows** (★ favorites). Everything comes from sdtv and the provider, with no outside service.
+
+**↓** from the tabs goes into the rows · **↑↓** rows (the row moves to the top) · **←→** along a row · **A** on a movie or show opens its title page, and **B** there comes back to Home · **A** on a channel plays it · **B** or **↑** on the first row goes back to the tabs.
+
 ## Live / Movies / TV Shows
 
-Top chips: **LIVE** · **MOVIES** · **TV SHOWS**. From the first category, **↑** focuses the chips · **←/→** switch · **↓** or **A** back to the list. Movies use Xtream `get_vod_*`; TV Shows use `get_series_*` (M3U has neither catalog). Demo uses a mock list + public HLS.
+Top chips: **HOME** · **LIVE** · **MOVIES** · **TV SHOWS**. From the first category, **↑** focuses the chips · **←/→** switch · **↓** or **A** back to the list. Movies use Xtream `get_vod_*`; TV Shows use `get_series_*` (M3U has neither catalog). Demo uses a mock list + public HLS.
 
-**LIVE** right pane is the **TV Guide** (channel names + program timeline). It replaces the old channel list / now·next miniguide. The guide shows now and later only. **↑↓** channels · **LB/RB** switch section (Live ⇄ Movies ⇄ TV Shows) · **←** returns to categories · **→** does nothing · **A** plays the live channel. The category list folds away while you are in the channels, so names and the timeline get the room; **←** brings it back. **B** jumps to now when the timeline is ahead of now; **B** again (already at now) returns to categories. **G** also jumps the window to now.
+**LIVE** right pane is the **TV Guide** (channel names + program timeline). It replaces the old channel list / now·next miniguide. The guide shows now and later only. **↑↓** channels · **LB/RB** switch section (Home ⇄ Live ⇄ Movies ⇄ TV Shows) · **←** returns to categories · **→** does nothing · **A** plays the live channel. The category list folds away while you are in the channels, so names and the timeline get the room; **←** brings it back. **B** jumps to now when the timeline is ahead of now; **B** again (already at now) returns to categories. **G** also jumps the window to now.
 
 Movies and TV Shows right panes are a **poster grid**. **←** on the first column of a row returns to categories · **↑↓** move by row · **→** stays in the row · **A** opens the **title landing page** (does not play) · **B** back to categories. A green check and a dimmed poster mean the movie (or every episode of the show) has been watched to the end. The poster under the cursor stays brighter. In-progress titles keep a resume bar and are not dimmed.
 

@@ -25,6 +25,7 @@ class SeriesItem {
     this.cast = '',
     this.genre = '',
     this.releaseDate = '',
+    this.lastModified = 0,
   });
 
   final int seriesId;
@@ -37,6 +38,10 @@ class SeriesItem {
   final String cast;
   final String genre;
   final String releaseDate;
+
+  /// Last change on the provider, e.g. a new episode (Xtream
+  /// `last_modified`, Unix seconds); 0 unknown.
+  final int lastModified;
 
   String get favoriteKey => 's:$seriesId';
 
@@ -62,6 +67,7 @@ class SeriesItem {
       cast: '${json['cast'] ?? json['actors'] ?? ''}',
       genre: '${json['genre'] ?? ''}',
       releaseDate: '${json['releaseDate'] ?? json['releasedate'] ?? ''}',
+      lastModified: _asInt(json['last_modified']),
     );
   }
 }

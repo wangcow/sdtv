@@ -7,7 +7,8 @@
     "container_extension": "mp4",
     "plot": "Public test HLS used as a stand-in movie.",
     "rating": "7.2",
-    "num": 1
+    "num": 1,
+    "added": "1733000000"
   },
   {
     "stream_id": 9002,
@@ -17,7 +18,8 @@
     "container_extension": "mkv",
     "plot": "Second mock action title.",
     "rating": "6.4",
-    "num": 2
+    "num": 2,
+    "added": "1733086400"
   },
   {
     "stream_id": 9003,
@@ -27,6 +29,7 @@
     "container_extension": "mp4",
     "plot": "Mock comedy.",
     "rating": "5.8",
-    "num": 3
+    "num": 3,
+    "added": "1733172800"
   }
 ]

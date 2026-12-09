@@ -549,10 +549,49 @@ void main() {
     expect(session.guideSection, GuideSection.movies);
     await bumper(const SdtvPageDownIntent());
     expect(session.guideSection, GuideSection.series);
+    await bumper(const SdtvPageDownIntent()); // wraps to Home
+    expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
     await bumper(const SdtvPageDownIntent());
-    expect(session.guideSection, GuideSection.live); // wraps
+    expect(session.guideSection, GuideSection.live);
+    expect(find.byKey(const ValueKey('home-pane')), findsNothing);
+    await bumper(const SdtvPageUpIntent()); // Home
     await bumper(const SdtvPageUpIntent());
     expect(session.guideSection, GuideSection.series);
+  });
+
+  testWidgets('Home: rows, A opens a title, B comes back to Home', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final session = await _pumpDemo(tester);
+    await _pumpUntil(tester, find.text('Sports'));
+
+    Future<void> press(Intent i) async {
+      await _pastActivateCooldown(tester);
+      _invoke(tester, find.byType(Scaffold).last, i);
+      await _pumpFor(tester, const Duration(milliseconds: 300));
+    }
+
+    await press(const SdtvPageUpIntent()); // Live → Home
+    await _pumpUntil(tester, find.text('Recently added movies'));
+    expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
+    expect(find.text('New episodes & shows'), findsOneWidget);
+
+    // Newest first: the mock's last movie was added last.
+    final newest = [...session.allVod]
+      ..sort((a, b) => b.added.compareTo(a.added));
+    await press(
+      const DirectionalFocusIntent(TraversalDirection.down),
+    ); // into the rows
+    await press(const SdtvConfirmIntent());
+    await _pumpUntil(tester, find.text('Play Now'));
+    expect(session.vodDetailItem?.name, newest.first.name);
+    expect(session.guideSection, GuideSection.movies);
+    expect(find.byKey(const ValueKey('home-pane')), findsNothing);
+
+    await press(const SdtvBackIntent());
+    expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
+    expect(find.text('Recently added movies'), findsOneWidget);
   });
 
   testWidgets('Manage categories: LB/RB tabs; hiding counts per section', (

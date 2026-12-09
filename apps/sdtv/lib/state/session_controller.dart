@@ -9,6 +9,7 @@ import '../services/mock_client_factory.dart';
 import '../services/artwork_cache.dart';
 import '../services/display_prefs.dart';
 import '../services/ratings_cache.dart';
+import 'home_rows.dart';
 import '../services/epg_disk_cache.dart';
 import '../services/open_external_url.dart';
 import '../services/saved_source.dart';
@@ -176,6 +177,32 @@ class SessionController extends ChangeNotifier {
 
   SubtitleLanguage? get audioLanguage => _settings.audioLanguage;
   LivePicture get livePicture => _settings.livePicture;
+
+  // —— Home tab ——
+
+  List<HomeRow> _homeRows = const [];
+  Object? _homeInputs;
+
+  /// The Home tab's rows (see [buildHomeRows]), rebuilt only when the
+  /// catalog, favorites or watch history change.
+  List<HomeRow> get homeRows {
+    final lib = _settings.library(prefsScope);
+    final inputs = (allVod, allSeries, allChannels, lib, _watchedKeys.length);
+    if (inputs == _homeInputs) return _homeRows;
+    _homeInputs = inputs;
+    return _homeRows = buildHomeRows(
+      movies: allVod,
+      shows: allSeries,
+      favoriteChannels: favoriteChannels,
+      library: lib,
+      watchedKeys: _watchedKeys,
+    );
+  }
+
+  /// Cold start on Home when it was open last time.
+  bool get homeWasOpen => _settings.homeOpen;
+
+  Future<void> setHomeOpen(bool open) => _settings.setHomeOpen(open);
 
   // —— Ratings (OMDb, optional TMDB) ——
 

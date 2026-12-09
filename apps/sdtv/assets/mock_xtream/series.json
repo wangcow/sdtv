@@ -9,7 +9,8 @@
     "director": "Riley Showrunner",
     "genre": "Drama",
     "releaseDate": "2024",
-    "rating": "8.1"
+    "rating": "8.1",
+    "last_modified": "1733000000"
   },
   {
     "series_id": 8002,
@@ -21,6 +22,7 @@
     "director": "Pat Frequency",
     "genre": "Sci-Fi",
     "releaseDate": "2023",
-    "rating": "7.4"
+    "rating": "7.4",
+    "last_modified": "1733086400"
   }
 ]
