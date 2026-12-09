@@ -31,4 +31,24 @@ void main() {
     expect(store.subtitleMode, SubtitleMode.on);
     expect(store.subtitleLanguage.id, 'es');
   });
+
+  test('audio language: file default unless chosen', () async {
+    expect(mpvAudioConf(null), '');
+    expect(mpvAudioConf(SubtitleLanguage.byId('es')), 'alang=es,spa\n');
+    SharedPreferences.setMockInitialValues({});
+    final store = SettingsStore(await SharedPreferences.getInstance());
+    expect(store.audioLanguage, isNull);
+    await store.setAudioLanguage(SubtitleLanguage.byId('de'));
+    expect(store.audioLanguage!.id, 'de');
+    await store.setAudioLanguage(null);
+    expect(store.audioLanguage, isNull);
+  });
+
+  test('live picture defaults to Sharp', () async {
+    SharedPreferences.setMockInitialValues({});
+    final store = SettingsStore(await SharedPreferences.getInstance());
+    expect(store.livePicture, LivePicture.sharp);
+    await store.setLivePicture(LivePicture.smooth);
+    expect(store.livePicture, LivePicture.smooth);
+  });
 }

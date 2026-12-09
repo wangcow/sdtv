@@ -45,6 +45,8 @@ class SettingsStore {
   static const _kGuideLanding = 'guide_landing.v1';
   static const _kSubtitleMode = 'player.subtitleMode';
   static const _kSubtitleLang = 'player.subtitleLang';
+  static const _kAudioLang = 'player.audioLang';
+  static const _kLivePicture = 'player.livePicture';
 
   static String? _linuxDataHome() {
     final xdg = Platform.environment['XDG_DATA_HOME'];
@@ -96,6 +98,25 @@ class SettingsStore {
 
   Future<void> setSubtitleLanguage(SubtitleLanguage lang) =>
       _prefs.setString(_kSubtitleLang, lang.id);
+
+  /// Settings → Player → Audio language; null = the file's default track.
+  SubtitleLanguage? get audioLanguage {
+    final id = _prefs.getString(_kAudioLang);
+    if (id == null || id.isEmpty) return null;
+    return SubtitleLanguage.byId(id);
+  }
+
+  Future<void> setAudioLanguage(SubtitleLanguage? lang) =>
+      _prefs.setString(_kAudioLang, lang?.id ?? '');
+
+  /// Settings → Player → Live TV picture. Sharp unless set to Smooth.
+  LivePicture get livePicture => LivePicture.values.firstWhere(
+    (m) => m.name == _prefs.getString(_kLivePicture),
+    orElse: () => LivePicture.sharp,
+  );
+
+  Future<void> setLivePicture(LivePicture p) =>
+      _prefs.setString(_kLivePicture, p.name);
 
   bool get useDemo => _prefs.getBool(_kUseDemo) ?? true;
 

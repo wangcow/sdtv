@@ -613,6 +613,8 @@ void main() {
       'Manage categories',
       'Subtitles',
       'Subtitle language',
+      'Audio language',
+      'Live TV picture',
       'About sdtv',
       'Sign out',
     ]) {
@@ -631,7 +633,7 @@ void main() {
     expect(find.textContaining('On · English'), findsOneWidget);
 
     // Sign out: the first A only arms it.
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 5; i++) {
       await press(const DirectionalFocusIntent(TraversalDirection.down));
     }
     expect(_focusedMenuRow(), 'Sign out');

@@ -32,6 +32,14 @@ class SubtitleLanguage {
   SubtitleLanguage get next => all[(all.indexOf(this) + 1) % all.length];
 }
 
+/// Live TV scaling (Settings → Player → Live TV picture).
+enum LivePicture { sharp, smooth }
+
+/// mpv `alang` line for an audio language choice; null keeps the file's
+/// default track.
+String mpvAudioConf(SubtitleLanguage? lang) =>
+    lang == null ? '' : 'alang=${lang.codes.join(',')}\n';
+
 /// mpv config lines for the chosen default (written to sdtv.conf, where an
 /// option an older mpv lacks only warns instead of stopping playback).
 ///

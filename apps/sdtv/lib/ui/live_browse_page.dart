@@ -210,6 +210,20 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         subtitle: session.subtitleLanguage.label,
       ),
       MenuEntry(
+        'audio_lang',
+        Icons.record_voice_over_outlined,
+        'Audio language',
+        subtitle: session.audioLanguage?.label ?? "File default",
+      ),
+      MenuEntry(
+        'live_picture',
+        Icons.hd_outlined,
+        'Live TV picture',
+        subtitle: session.livePicture == LivePicture.sharp
+            ? 'Sharp · switch to Smooth if live channels stutter'
+            : 'Smooth · softer, lightest on the Deck',
+      ),
+      MenuEntry(
         'about',
         Icons.info_outline_rounded,
         'About sdtv',
@@ -1907,6 +1921,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         await session.toggleSubtitleMode();
       case 'subtitle_lang':
         await session.nextSubtitleLanguage();
+      case 'audio_lang':
+        await session.nextAudioLanguage();
+      case 'live_picture':
+        await session.toggleLivePicture();
       case 'about':
         setState(() => _aboutOpen = true);
       case 'signout':

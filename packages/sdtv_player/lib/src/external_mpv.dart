@@ -150,6 +150,10 @@ class ExternalMpvLauncher {
   /// only warns there, where on the command line it would stop playback.
   String userConf = '';
 
+  /// Live TV scaling: true uses the same high-quality scalers as movies;
+  /// false is mpv's `profile=fast` (bilinear, cheapest). From the next start.
+  bool sharpLive = true;
+
   Process? _process;
 
   /// True only while finding binary / Process.start (not for the whole play).
@@ -873,15 +877,24 @@ class ExternalMpvLauncher {
       vol = num.tryParse(raw);
     }
     if (vol != null) {
+      // The bar spans mpv's whole range (130 by default), not 0..100:
+      // above 100 mpv amplifies, which the label calls out.
+      final maxRaw = await getProperty('volume-max');
+      final max = maxRaw is num
+          ? maxRaw
+          : num.tryParse('${maxRaw ?? ''}') ?? 130;
+      final label = vol > 100.5
+          ? 'Volume ${vol.round()} · boost'
+          : 'Volume ${vol.round()}';
       if (_toast(
-        'Volume ${vol.round()}',
+        label,
         durationMs: 1200,
-        level: (vol / 100).clamp(0.0, 1.0).toDouble(),
+        level: max > 0 ? (vol / max).clamp(0.0, 1.0).toDouble() : null,
         icon: 'volume',
       )) {
         return;
       }
-      await showText('Volume ${vol.round()}', durationMs: 900);
+      await showText(label, durationMs: 900);
     } else {
       await showText(delta > 0 ? 'Volume +' : 'Volume −', durationMs: 700);
     }
@@ -1723,6 +1736,11 @@ class ExternalMpvLauncher {
           // used to treat idle-active as "dead" and reload HLS (~2s hitch).
           '--keep-open=yes',
           '--no-terminal',
+          // sdtv's options only: no user mpv.conf, input.conf or scripts
+          // (files named on this command line still load), and none of mpv's
+          // built-in keys (speed, loop, screenshot, wheel seek on live).
+          '--no-config',
+          '--no-input-default-bindings',
           '--msg-level=all=warn',
           '--title=sdtv',
           '--force-media-title=$playTitle',
@@ -1762,18 +1780,19 @@ class ExternalMpvLauncher {
           '--hwdec=vaapi,vaapi-copy,auto-copy,auto',
           // Live: cheapest scale so 60fps holds. VOD: lanczos (mpv default)
           // — profile=fast is bilinear and looks soft on movies.
-          if (vod) ...[
+          // Movies, and live when Settings → Player → Live TV picture is
+          // Sharp: lanczos. Smooth live: profile=fast (bilinear, soft).
+          if (vod || sharpLive) ...[
             '--scale=lanczos',
             '--cscale=lanczos',
             '--dscale=mitchell',
             '--correct-downscaling=yes',
             '--sigmoid-upscaling=yes',
             '--dither-depth=auto',
-            '--framedrop=no',
-          ] else ...[
+          ] else
             '--profile=fast',
-            '--framedrop=vo',
-          ],
+          // Live drops a late frame rather than drift behind the broadcast.
+          vod ? '--framedrop=no' : '--framedrop=vo',
           ...geoArgs,
           ...extraArgs,
           if (useList) ...[

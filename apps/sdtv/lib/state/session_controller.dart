@@ -134,8 +134,39 @@ class SessionController extends ChangeNotifier {
   SubtitleMode get subtitleMode => _settings.subtitleMode;
   SubtitleLanguage get subtitleLanguage => _settings.subtitleLanguage;
 
+  SubtitleLanguage? get audioLanguage => _settings.audioLanguage;
+  LivePicture get livePicture => _settings.livePicture;
+
   void _applySubtitlePrefs() {
-    externalMpv.userConf = mpvSubtitleConf(subtitleMode, subtitleLanguage);
+    externalMpv.userConf =
+        mpvSubtitleConf(subtitleMode, subtitleLanguage) +
+        mpvAudioConf(audioLanguage);
+    externalMpv.sharpLive = livePicture == LivePicture.sharp;
+  }
+
+  /// Settings → Player: File default → each language → File default.
+  Future<void> nextAudioLanguage() async {
+    final cur = audioLanguage;
+    final SubtitleLanguage? next;
+    if (cur == null) {
+      next = SubtitleLanguage.all.first;
+    } else if (cur == SubtitleLanguage.all.last) {
+      next = null;
+    } else {
+      next = cur.next;
+    }
+    await _settings.setAudioLanguage(next);
+    _applySubtitlePrefs();
+    notifyListeners();
+  }
+
+  /// Settings → Player: Sharp ↔ Smooth live picture.
+  Future<void> toggleLivePicture() async {
+    await _settings.setLivePicture(
+      livePicture == LivePicture.sharp ? LivePicture.smooth : LivePicture.sharp,
+    );
+    _applySubtitlePrefs();
+    notifyListeners();
   }
 
   /// Settings → Player: Off ↔ On. Takes effect from the next play.
