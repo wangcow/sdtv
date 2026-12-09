@@ -331,6 +331,46 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('live: ↑↓ is volume even with the HUD up, never a zap', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await SettingsStore.open();
+    final mpv = _CommandMpv();
+    final session = SessionController(settings: settings, externalMpv: mpv);
+    final key = GlobalKey<MpvFlutterHudState>();
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: sdtvDarkTheme,
+        home: Scaffold(
+          body: MpvFlutterHud(
+            key: key,
+            session: session,
+            overlay: _FakeOverlay(),
+            capturePixelRatio: 1,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    key.currentState!.vertical(-1); // HUD is up right after it opens
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    expect(
+      mpv.commands.where((c) => c.contains('volume')),
+      isNotEmpty,
+    );
+    expect(mpv.commands.any((c) => c.contains('loadfile')), isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   test('with the HUD up, messages become toasts instead of mpv text', () async {
     SharedPreferences.setMockInitialValues({});
     final settings = await SettingsStore.open();

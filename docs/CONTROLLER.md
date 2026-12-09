@@ -45,7 +45,7 @@ The mpv window has keyboard focus while a stream plays. Its keys are sent back t
 
 | Key | Same as | Does |
 |-----|---------|------|
-| ← → ↑ ↓ | D-pad | Move HUD focus / menu rows / scrubber (↑↓ zap live when the HUD is hidden) |
+| ← → ↑ ↓ | D-pad | Move HUD focus / menu rows / scrubber (↑↓ is volume on live) |
 | Enter | A | Press the focused HUD button or menu row |
 | Esc / Backspace | B | Back (HUD → Back button → guide; closes menus) |
 | Space / P | — | Play / pause |
@@ -110,9 +110,9 @@ The Flutter HUD starts visible, then hides. **← / →** or **A** brings it bac
 | Show HUD | Hidden | ← / → or A |
 | Move chrome | HUD visible | ← / → along the buttons. Live: Prev ch · Play · Next ch · **Last ch** (flips to the channel you came from, after the first zap) · CC · Audio · Favourite · Guide. Movies / episodes: −10s · Play · +10s · **Next ep** (shows) · CC · Audio · Back |
 | Scrubber | VOD HUD | ↑ focuses the bar · ← / → seeks · ↓ leaves it |
-| Channel − / + | Live | LB / RB, or ↑ / ↓ while the HUD is visible |
+| Channel − / + | Live | LB / RB, or the Prev / Next ch buttons |
 | Seek ±10s | Movie / episode | LB / RB |
-| Volume − / + | HUD hidden | ↑ / ↓ |
+| Volume − / + | Live (HUD up or not); titles with the HUD hidden | ↑ / ↓ |
 | Play / pause | HUD visible, Play focused | A (live unpause reloads the live edge) |
 | Focus Back | HUD visible | B |
 | Quit to guide | HUD hidden, or Back focused | B |

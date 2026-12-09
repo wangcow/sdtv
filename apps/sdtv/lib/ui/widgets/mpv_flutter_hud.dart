@@ -587,28 +587,26 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
     _moveFocus(delta);
   }
 
+  /// ↑↓: volume on live, whether or not the HUD is up (channels are LB/RB
+  /// and the Prev/Next buttons; zapping on ↑↓ while the HUD showed kept the
+  /// HUD up, so ↑↓ never got back to volume). Titles: the scrubber.
   void vertical(int delta) {
     if (widget.session.isWatchMenuActive) return;
-    if (!_showHud) {
+    if (!_vod || !_showHud) {
       unawaited(widget.session.watchVolumeDelta(delta < 0 ? 5 : -5));
       return;
     }
-    if (_vod) {
-      if (delta < 0) {
-        if (_focus == PlayerChromeFocus.scrubber) {
-          unawaited(_nudgeScrub(-1));
-        } else {
-          _focusScrubber();
-        }
-      } else if (_focus == PlayerChromeFocus.scrubber) {
-        _leaveScrubber();
+    if (delta < 0) {
+      if (_focus == PlayerChromeFocus.scrubber) {
+        unawaited(_nudgeScrub(-1));
       } else {
-        _bumpHud();
+        _focusScrubber();
       }
-      return;
+    } else if (_focus == PlayerChromeFocus.scrubber) {
+      _leaveScrubber();
+    } else {
+      _bumpHud();
     }
-    unawaited(widget.session.watchChannelAdjacent(delta));
-    _bumpHud();
   }
 
   /// LB/RB: live zap, or ±10s on a title. Always reveals the HUD.
