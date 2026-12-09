@@ -205,7 +205,6 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
   final GlobalKey _rootKey = GlobalKey();
   final GlobalKey _topBandKey = GlobalKey();
   final GlobalKey _bottomBandKey = GlobalKey();
-  String? _lastBandGeo;
   final GlobalKey _menuKey = GlobalKey();
   final GlobalKey _toastKey = GlobalKey();
   HudToast? _lastToast;
@@ -810,18 +809,6 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
         final y = bottomAnchored
             ? (targetH - h).clamp(0, targetH)
             : (offset.dy * sy).round();
-        if (band.id == ExternalMpvLauncher.bitmapOverlayIdBottom) {
-          // One line per change, for edge gaps on a real screen.
-          final geo =
-              'osd=${osd == null ? 'none' : '${osd.w}x${osd.h}'} '
-              'view=${logical.width}x${logical.height} '
-              'band=${boundary.size.height} anchored=$bottomAnchored '
-              'scale=$sx/$sy at y=$y h=$h';
-          if (geo != _lastBandGeo) {
-            _lastBandGeo = geo;
-            debugPrint('sdtv: hud bottom band $geo');
-          }
-        }
         final ok = await _overlay.pushBand(
           rgba,
           id: band.id,
