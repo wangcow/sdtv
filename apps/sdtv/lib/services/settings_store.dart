@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sdtv_core/sdtv_core.dart';
 
 import 'saved_source.dart';
+import 'channel_prefs.dart';
 import 'display_prefs.dart';
 import 'subtitle_prefs.dart';
 
@@ -57,6 +58,9 @@ class SettingsStore {
   static const _kAudioLang = 'player.audioLang';
   static const _kLivePicture = 'player.livePicture';
   static const _kUiSize = 'display.uiSize';
+  static const _kRecentStyle = 'player.recentChannels';
+  static const _kLastChannelButton = 'player.lastChannelButton';
+  static const _kRecentChannels = 'recent_channels.v1';
   static const _kOmdbKey = 'ratings.omdbKey';
   static const _kHomeOpen = 'ui.homeOpen';
   static const _kTmdbKey = 'ratings.tmdbKey';
@@ -138,6 +142,48 @@ class SettingsStore {
   );
 
   Future<void> setUiSize(UiSize s) => _prefs.setString(_kUiSize, s.name);
+
+  RecentChannelsStyle get recentChannelsStyle =>
+      RecentChannelsStyle.values.firstWhere(
+        (m) => m.name == _prefs.getString(_kRecentStyle),
+        orElse: () => RecentChannelsStyle.button,
+      );
+
+  Future<void> setRecentChannelsStyle(RecentChannelsStyle s) =>
+      _prefs.setString(_kRecentStyle, s.name);
+
+  LastChannelButton get lastChannelButton =>
+      LastChannelButton.values.firstWhere(
+        (m) => m.name == _prefs.getString(_kLastChannelButton),
+        orElse: () => LastChannelButton.view,
+      );
+
+  Future<void> setLastChannelButton(LastChannelButton b) =>
+      _prefs.setString(_kLastChannelButton, b.name);
+
+  /// Live channels watched lately (favorite keys, newest first), per
+  /// playlist. Device-only, like [lastPlayed].
+  List<String> recentChannels(String scope) {
+    if (scope.isEmpty) return const [];
+    try {
+      final raw = jsonDecode(_prefs.getString(_kRecentChannels) ?? '{}');
+      final list = raw is Map ? raw[scope] : null;
+      return list is List ? [for (final k in list) '$k'] : const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> setRecentChannels(String scope, List<String> keys) async {
+    if (scope.isEmpty) return;
+    Map<String, dynamic> root = {};
+    try {
+      final raw = jsonDecode(_prefs.getString(_kRecentChannels) ?? '{}');
+      if (raw is Map<String, dynamic>) root = raw;
+    } catch (_) {}
+    root[scope] = keys;
+    await _prefs.setString(_kRecentChannels, jsonEncode(root));
+  }
 
   /// The Home tab was open when sdtv last left it (cold start lands there).
   bool get homeOpen => _prefs.getBool(_kHomeOpen) ?? false;

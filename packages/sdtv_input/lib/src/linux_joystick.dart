@@ -18,6 +18,10 @@ enum GamepadEdge {
 
   /// X / West — mute while watching (optional elsewhere).
   mute,
+
+  /// View / Select (the button left of the Deck's screen). The menu unless
+  /// the page gives it its own job (watching live: previous channel).
+  view,
   pageUp,
   pageDown,
 }
@@ -92,8 +96,8 @@ class LinuxJoystickReader {
         return GamepadEdge.pageUp;
       case 5: // RB
         return GamepadEdge.pageDown;
-      case 6: // Select / View (…) — treat as menu, NOT back
-        return GamepadEdge.menu;
+      case 6: // Select / View (…) — its own edge (menu by default), NOT back
+        return GamepadEdge.view;
       case 7: // Start / Options (☰)
         return GamepadEdge.menu;
       case 8: // Guide / mode on some stacks

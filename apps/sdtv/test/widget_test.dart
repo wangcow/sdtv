@@ -21,6 +21,9 @@ import 'package:sdtv/app.dart';
 import 'package:sdtv/services/screensaver_inhibitor.dart';
 import 'package:sdtv/services/catalog_disk_cache.dart';
 import 'package:sdtv/services/discover_cache.dart';
+import 'package:sdtv/services/channel_prefs.dart';
+import 'package:sdtv/ui/widgets/mpv_flutter_hud.dart';
+import 'package:sdtv/ui/widgets/player_chrome.dart';
 import 'package:sdtv/services/ratings_cache.dart';
 import 'package:sdtv/services/settings_store.dart';
 import 'package:sdtv/state/home_rows.dart';
@@ -429,6 +432,129 @@ void main() {
     await _pastActivateCooldown(tester);
     await session.watchLastChannel();
     expect(session.nowPlaying?.streamId, chans[1].streamId);
+
+    mpv.finish();
+    await _pumpFor(tester, const Duration(seconds: 6));
+  });
+
+  testWidgets('channel history: Last ch across categories; View / X flip', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final mpv = _PlayingMpv();
+    final session = await _pumpDemo(tester, mpv: mpv);
+    final a = session.allChannels.first;
+    final b = session.allChannels.firstWhere(
+      (c) => c.categoryId != a.categoryId,
+    );
+    session.selectCategory(a.categoryId);
+    unawaited(session.watchChannel(a));
+    await tester.pump();
+
+    // Straight to a channel in another category (as from Recent).
+    await session.watchJumpTo(b);
+    expect(session.nowPlaying?.favoriteKey, b.favoriteKey);
+    expect(session.lastChannel?.favoriteKey, a.favoriteKey);
+    // Saved, so it's still there next launch.
+    expect(_lastSettings!.recentChannels(session.prefsScope), [
+      b.favoriteKey,
+      a.favoriteKey,
+    ]);
+
+    // View (the default previous-channel button) flips back…
+    await _pastActivateCooldown(tester);
+    _invoke(tester, find.byType(Scaffold).last, const SdtvViewIntent());
+    await _pumpFor(tester, const Duration(milliseconds: 300));
+    expect(session.nowPlaying?.favoriteKey, a.favoriteKey);
+    // … and LB/RB now step through a's category.
+    await _pastActivateCooldown(tester);
+    await session.watchChannelAdjacent(1);
+    expect(session.nowPlaying?.categoryId, a.categoryId);
+
+    // Set to X: X flips (instead of muting).
+    await session.stepLastChannelButton(2);
+    expect(session.lastChannelButton, LastChannelButton.x);
+    final before = session.nowPlaying!.favoriteKey;
+    final last = session.lastChannel!.favoriteKey;
+    await _pastActivateCooldown(tester);
+    _invoke(tester, find.byType(Scaffold).last, const SdtvMuteIntent());
+    await _pumpFor(tester, const Duration(milliseconds: 300));
+    expect(session.nowPlaying?.favoriteKey, last);
+    expect(session.lastChannel?.favoriteKey, before);
+
+    mpv.finish();
+    await _pumpFor(tester, const Duration(seconds: 6));
+  });
+
+  testWidgets('channels zapped past with LB/RB count after 10s', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final mpv = _PlayingMpv();
+    final session = await _pumpDemo(tester, mpv: mpv);
+    final chans = session.channelsInCategory;
+    expect(chans.length, greaterThanOrEqualTo(2));
+    unawaited(session.watchChannel(chans[0]));
+    await tester.pump();
+    List<String> saved() => _lastSettings!.recentChannels(session.prefsScope);
+
+    await session.watchChannelAdjacent(1);
+    await _pumpFor(tester, const Duration(seconds: 3));
+    expect(saved(), [chans[0].favoriteKey]); // only passing through so far
+
+    await _pumpFor(tester, const Duration(seconds: 9));
+    expect(saved(), [chans[1].favoriteKey, chans[0].favoriteKey]);
+
+    mpv.finish();
+    await _pumpFor(tester, const Duration(seconds: 6));
+  });
+
+  testWidgets('overlay Recent: the button opens the strip; A switches', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final mpv = _PlayingMpv();
+    final session = await _pumpDemo(tester, mpv: mpv);
+    final chans = session.channelsInCategory;
+    unawaited(session.watchChannel(chans[0]));
+    await tester.pump();
+    await session.watchJumpTo(chans[1]);
+    await _pumpFor(tester, const Duration(milliseconds: 300));
+
+    final hud = tester.state<MpvFlutterHudState>(find.byType(MpvFlutterHud));
+    PlayerChrome chrome() =>
+        tester.widget<PlayerChrome>(find.byType(PlayerChrome));
+    expect(chrome().buttons, contains(PlayerChromeFocus.recent));
+    expect(chrome().recent, isEmpty); // closed until asked
+
+    // Play → Next ch → Last ch → Recent, then A.
+    while (chrome().focus != PlayerChromeFocus.recent) {
+      hud.horizontal(1);
+      await tester.pump();
+    }
+    hud.confirm();
+    await tester.pump();
+    expect(chrome().recent.map((r) => r.name), contains(chans[0].name));
+    expect(chrome().recentFocus, 0);
+
+    await _pastActivateCooldown(tester);
+    hud.confirm(); // A on the first: chans[0]
+    await _pumpFor(tester, const Duration(milliseconds: 300));
+    expect(session.nowPlaying?.favoriteKey, chans[0].favoriteKey);
+    expect(chrome().recent, isEmpty);
+
+    // Always shown: up with the overlay; ↑ goes into it, B back out.
+    await session.nextRecentChannelsStyle();
+    hud.horizontal(1); // wake the overlay
+    await tester.pump();
+    expect(chrome().buttons, isNot(contains(PlayerChromeFocus.recent)));
+    expect(chrome().recent, isNotEmpty);
+    hud.vertical(-1);
+    await tester.pump();
+    expect(chrome().recentFocus, 0);
+    expect(hud.handleBack(), isTrue);
+    await tester.pump();
+    expect(chrome().recentFocus, isNull);
 
     mpv.finish();
     await _pumpFor(tester, const Duration(seconds: 6));

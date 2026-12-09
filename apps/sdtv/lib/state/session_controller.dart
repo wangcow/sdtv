@@ -10,6 +10,7 @@ import '../services/mock_client_factory.dart';
 import '../services/artwork_cache.dart';
 import '../services/display_prefs.dart';
 import '../services/catalog_disk_cache.dart';
+import '../services/channel_prefs.dart';
 import '../services/discover_cache.dart';
 import '../services/ratings_cache.dart';
 import 'home_rows.dart';
@@ -978,6 +979,7 @@ class SessionController extends ChangeNotifier {
   int? lastPlayedStreamId;
 
   void _reloadLastPlayed() {
+    _recentKeys = _settings.recentChannels(prefsScope);
     final m = _settings.lastPlayed(prefsScope);
     lastPlayedCategoryId = m['categoryId'];
     lastPlayedFavoriteKey = m['favoriteKey'];
@@ -1199,9 +1201,19 @@ class SessionController extends ChangeNotifier {
   List<LiveChannel> _watchList = const [];
   int _watchIndex = 0;
 
-  /// Channel watched before the current one (in [_watchList]), for the
-  /// HUD's Last ch button. Null until the first zap.
-  int? _previousWatchIndex;
+  /// Live channels watched lately (favorite keys, newest first; saved per
+  /// playlist). The head is usually the one playing. Last ch and the
+  /// overlay's Recent strip read it.
+  List<String> _recentKeys = const [];
+  Timer? _recentSettle;
+
+  /// History length kept.
+  static const recentChannelsMax = 10;
+
+  /// A channel reached with LB/RB counts once it has played this long, so
+  /// zapping past channels doesn't fill the history. Picked directly (guide,
+  /// Last ch, Recent) it counts at once.
+  static const recentSettle = Duration(seconds: 10);
   DateTime? _lastZapAt;
   DateTime? _lastVolAt;
   bool _zapInFlight = false;
@@ -2123,21 +2135,85 @@ class SessionController extends ChangeNotifier {
     var i = (_watchIndex + delta) % _watchList.length;
     if (i < 0) i += _watchList.length;
     if (i == _watchIndex) return;
-    await _zapToIndex(i);
+    await _zapToIndex(i, settle: true);
+  }
+
+  /// Put [ch] at the head of the history: now, or after [recentSettle] if
+  /// it's still playing then ([settle]: reached with LB/RB).
+  void _noteChannel(LiveChannel ch, {bool settle = false}) {
+    _recentSettle?.cancel();
+    void add() {
+      final k = ch.favoriteKey;
+      if (k.isEmpty) return;
+      if (_recentKeys.isNotEmpty && _recentKeys.first == k) return;
+      _recentKeys = [
+        k,
+        ..._recentKeys.where((x) => x != k),
+      ].take(recentChannelsMax).toList(growable: false);
+      unawaited(_settings.setRecentChannels(prefsScope, _recentKeys));
+      notifyListeners();
+    }
+
+    if (!settle) {
+      add();
+      return;
+    }
+    _recentSettle = Timer(recentSettle, () {
+      if (isWatchingExternal && nowPlaying?.favoriteKey == ch.favoriteKey) {
+        add();
+      }
+    });
+  }
+
+  /// Settings → Player → Recent channels.
+  RecentChannelsStyle get recentChannelsStyle => _settings.recentChannelsStyle;
+
+  Future<void> nextRecentChannelsStyle() async {
+    await _settings.setRecentChannelsStyle(recentChannelsStyle.next);
+    notifyListeners();
+  }
+
+  /// Settings → Player → Previous channel button.
+  LastChannelButton get lastChannelButton => _settings.lastChannelButton;
+
+  Future<void> stepLastChannelButton(int delta) async {
+    await _settings.setLastChannelButton(lastChannelButton.step(delta));
+    notifyListeners();
+  }
+
+  /// Channels watched lately, newest first, without the one playing.
+  List<LiveChannel> get recentChannels {
+    final now = nowPlaying?.favoriteKey;
+    final out = <LiveChannel>[];
+    for (final k in _recentKeys) {
+      if (k == now) continue;
+      final ch = channelForFavoriteKey(k);
+      if (ch != null) out.add(ch);
+    }
+    return out;
+  }
+
+  /// The channel watched before this one (any category, any day), for
+  /// Last ch and the previous-channel button.
+  LiveChannel? get lastChannel {
+    final r = recentChannels;
+    return r.isEmpty ? null : r.first;
   }
 
   /// A previous channel exists to flip back to (live only).
-  bool get hasLastChannel {
-    final prev = _previousWatchIndex;
-    return !watchingVod &&
-        prev != null &&
-        prev < _watchList.length &&
-        prev != _watchIndex;
+  bool get hasLastChannel => !watchingVod && lastChannel != null;
+
+  /// Flip to the channel watched before this one; again flips back.
+  Future<void> watchLastChannel() async {
+    final ch = lastChannel;
+    if (ch != null) await watchJumpTo(ch);
   }
 
-  /// Flip to the channel watched before this one (and back again).
-  Future<void> watchLastChannel() async {
-    if (!isWatchingExternal || !hasLastChannel) return;
+  /// While watching live, switch straight to [ch] (Last ch, Recent). LB/RB
+  /// then step through its list: the one playing now if it's in it, else
+  /// its category.
+  Future<void> watchJumpTo(LiveChannel ch) async {
+    if (!isWatchingExternal || watchingVod) return;
     if (watchMenuOpen || _zapInFlight) return;
     final now = DateTime.now();
     if (_lastZapAt != null &&
@@ -2148,12 +2224,28 @@ class SessionController extends ChangeNotifier {
     _stallSince = null;
     _lastStallPos = null;
     _sawPlaybackClock = false;
-    await _zapToIndex(_previousWatchIndex!);
+    // Leaving on purpose: the one playing counts, however briefly it played
+    // (flipping between two games inside 10s keeps both).
+    final current = nowPlaying;
+    if (current != null) _noteChannel(current);
+    var i = _watchList.indexWhere((c) => c.favoriteKey == ch.favoriteKey);
+    if (i < 0) {
+      final list = [
+        for (final c in allChannels)
+          if (c.categoryId == ch.categoryId && resolvePlayUri(c) != null) c,
+      ];
+      i = list.indexWhere((c) => c.favoriteKey == ch.favoriteKey);
+      if (i < 0) {
+        list.insert(0, ch);
+        i = 0;
+      }
+      _watchList = list;
+    }
+    await _zapToIndex(i);
   }
 
-  Future<void> _zapToIndex(int i) async {
+  Future<void> _zapToIndex(int i, {bool settle = false}) async {
     final ch = _watchList[i];
-    _previousWatchIndex = _watchIndex;
     _watchIndex = i;
     nowPlaying = ch;
     notifyListeners();
@@ -2163,6 +2255,7 @@ class SessionController extends ChangeNotifier {
       final healthy = await _zapLoadChannel(ch, announce: '→');
       if (healthy) {
         unawaited(rememberLastPlayed(ch));
+        _noteChannel(ch, settle: settle);
         // Mini guide (now/next) — channel name already shown during load.
         unawaited(
           showMiniGuide(channel: ch, prefix: '→', channelLineFirst: false),
@@ -3710,7 +3803,7 @@ class SessionController extends ChangeNotifier {
 
       _watchList = playable;
       _watchIndex = start;
-      _previousWatchIndex = null;
+      _noteChannel(channel);
 
       // Mini guide once mpv is up (playFullscreen blocks until quit).
       unawaited(_showMiniGuideWhenReady(channel));

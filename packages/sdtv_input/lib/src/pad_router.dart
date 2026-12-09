@@ -11,6 +11,9 @@ class SdtvPadLayer {
   VoidCallback? onMenu;
   VoidCallback? onFavorite;
   VoidCallback? onMute;
+
+  /// View / Select. When null the View button opens the menu, as ☰ does.
+  VoidCallback? onView;
   void Function(TraversalDirection direction)? onDirection;
   VoidCallback? onPageUp;
   VoidCallback? onPageDown;
@@ -50,6 +53,11 @@ class SdtvPadRouter {
       case GamepadEdge.menu:
         if (layer.onMenu == null) return false;
         layer.onMenu!();
+        return true;
+      case GamepadEdge.view:
+        final cb = layer.onView ?? layer.onMenu;
+        if (cb == null) return false;
+        cb();
         return true;
       case GamepadEdge.favorite:
         if (layer.onFavorite == null) return false;

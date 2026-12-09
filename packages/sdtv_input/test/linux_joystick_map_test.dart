@@ -9,7 +9,7 @@ void main() {
     expect(LinuxJoystickReader.mapButton(3), GamepadEdge.favorite); // Y
     expect(LinuxJoystickReader.mapButton(4), GamepadEdge.pageUp);
     expect(LinuxJoystickReader.mapButton(5), GamepadEdge.pageDown);
-    expect(LinuxJoystickReader.mapButton(6), GamepadEdge.menu); // Select/View
+    expect(LinuxJoystickReader.mapButton(6), GamepadEdge.view); // Select/View
     expect(LinuxJoystickReader.mapButton(7), GamepadEdge.menu); // Start/Options
   });
 
@@ -54,5 +54,22 @@ void main() {
       ),
       ['/dev/input/js0', '/dev/input/js1'],
     );
+  });
+
+  test('View opens the menu unless the page gives it a job', () {
+    var menu = 0;
+    var view = 0;
+    final layer = SdtvPadLayer()..onMenu = () => menu++;
+    SdtvPadRouter.instance.push(layer);
+    addTearDown(() => SdtvPadRouter.instance.pop(layer));
+
+    expect(SdtvPadRouter.instance.dispatch(GamepadEdge.view), isTrue);
+    expect(menu, 1);
+
+    layer.onView = () => view++;
+    SdtvPadRouter.instance.dispatch(GamepadEdge.view);
+    SdtvPadRouter.instance.dispatch(GamepadEdge.menu);
+    expect(view, 1);
+    expect(menu, 2);
   });
 }

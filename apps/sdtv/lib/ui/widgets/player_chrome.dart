@@ -19,6 +19,9 @@ enum PlayerChromeFocus {
   /// Flip back to the channel watched before this one.
   lastChannel,
 
+  /// Open the strip of channels watched lately (live).
+  recent,
+
   /// Play the next episode of the show (VOD).
   nextEpisode,
   subtitles,
@@ -28,6 +31,14 @@ enum PlayerChromeFocus {
   /// Scrubber only when [canSeek]. Not part of [PlayerChrome.buttons].
   scrubber,
   back,
+}
+
+/// One channel in the overlay's Recent strip.
+class ChromeRecent {
+  const ChromeRecent({required this.name, this.logo});
+
+  final String name;
+  final ImageProvider? logo;
 }
 
 /// Now / next programme for the live info panel.
@@ -74,6 +85,9 @@ class PlayerChrome extends StatelessWidget {
     this.audioLabel,
     this.clock,
     this.infoChips = const [],
+    this.recent = const [],
+    this.recentFocus,
+    this.onRecent,
     this.onAction,
     this.onScrub,
     this.topBandKey,
@@ -114,6 +128,12 @@ class PlayerChrome extends StatelessWidget {
 
   /// A tap (or A on the focused button). Pad input goes through the HUD.
   final ValueChanged<PlayerChromeFocus>? onAction;
+
+  /// Channels watched lately, shown as a strip above the buttons; empty
+  /// hides it. [recentFocus] is the highlighted one (null: the buttons).
+  final List<ChromeRecent> recent;
+  final int? recentFocus;
+  final ValueChanged<int>? onRecent;
 
   /// Seek to a 0..1 fraction (tap / drag on the scrubber).
   final ValueChanged<double>? onScrub;
@@ -255,6 +275,14 @@ class PlayerChrome extends StatelessWidget {
                 _ProgrammePanel(programme: programme),
                 const SizedBox(height: 16),
               ],
+              if (liveMode && recent.isNotEmpty) ...[
+                _RecentStrip(
+                  channels: recent,
+                  focus: recentFocus,
+                  onTap: onRecent,
+                ),
+                const SizedBox(height: 14),
+              ],
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -308,6 +336,7 @@ class PlayerChrome extends StatelessWidget {
         'Last ch',
         false,
       ),
+      PlayerChromeFocus.recent => (Icons.history_rounded, 'Recent', false),
       PlayerChromeFocus.nextEpisode => (
         Icons.skip_next_rounded,
         'Next ep',
@@ -351,6 +380,67 @@ class PlayerChrome extends StatelessWidget {
       focused: focus == f,
       large: large,
       onTap: onAction == null ? null : () => onAction!(f),
+    );
+  }
+}
+
+/// Channels watched lately: logo and name, the highlighted one ringed.
+class _RecentStrip extends StatelessWidget {
+  const _RecentStrip({required this.channels, this.focus, this.onTap});
+
+  final List<ChromeRecent> channels;
+  final int? focus;
+  final ValueChanged<int>? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (var i = 0; i < channels.length; i++) ...[
+          if (i > 0) const SizedBox(width: 10),
+          GestureDetector(
+            onTap: onTap == null ? null : () => onTap!(i),
+            child: Container(
+              width: 128,
+              height: 70,
+              padding: const EdgeInsets.fromLTRB(8, 7, 8, 5),
+              decoration: BoxDecoration(
+                color: focus == i
+                    ? theme.colorScheme.primary.withValues(alpha: 0.55)
+                    : Colors.white.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: focus == i ? Colors.white : Colors.white24,
+                  width: focus == i ? 3 : 1,
+                ),
+              ),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: channels[i].logo == null
+                        ? const Icon(Icons.tv_rounded, color: Colors.white54)
+                        : Image(image: channels[i].logo!, fit: BoxFit.contain),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    channels[i].name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: focus == i ? Colors.white : Colors.white70,
+                      fontWeight: focus == i
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

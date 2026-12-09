@@ -12,6 +12,7 @@ class SdtvInputCallbacks extends InheritedWidget {
     required this.onMenu,
     this.onFavorite,
     this.onMute,
+    this.onView,
     this.onDirection,
     this.onPageUp,
     this.onPageDown,
@@ -23,6 +24,9 @@ class SdtvInputCallbacks extends InheritedWidget {
   final VoidCallback? onMenu;
   final VoidCallback? onFavorite;
   final VoidCallback? onMute;
+
+  /// View / Select; null → [onMenu].
+  final VoidCallback? onView;
 
   /// D-pad / stick. When set, gamepad binding calls this instead of Actions.
   final void Function(TraversalDirection direction)? onDirection;
@@ -48,6 +52,7 @@ class SdtvInputCallbacks extends InheritedWidget {
         onMenu != oldWidget.onMenu ||
         onFavorite != oldWidget.onFavorite ||
         onMute != oldWidget.onMute ||
+        onView != oldWidget.onView ||
         onDirection != oldWidget.onDirection ||
         onPageUp != oldWidget.onPageUp ||
         onPageDown != oldWidget.onPageDown;

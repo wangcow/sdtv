@@ -117,6 +117,10 @@ Map<ShortcutActivator, Intent> sdtvNavigationShortcuts() {
     const SingleActivator(LogicalKeyboardKey.gameButtonMode):
         const SdtvMenuIntent(),
     const SingleActivator(LogicalKeyboardKey.f1): const SdtvMenuIntent(),
+    const SingleActivator(LogicalKeyboardKey.gameButtonSelect):
+        const SdtvViewIntent(),
+    const SdtvTypingSafeActivator(LogicalKeyboardKey.keyV):
+        const SdtvViewIntent(),
 
     // Y / F — favorite (not menu)
     const SingleActivator(LogicalKeyboardKey.gameButtonY):
@@ -238,6 +242,7 @@ class SdtvInputScope extends StatefulWidget {
     this.onMenu,
     this.onFavorite,
     this.onMute,
+    this.onView,
     this.onSearch,
     this.onDirection,
     this.onPageUp,
@@ -252,6 +257,9 @@ class SdtvInputScope extends StatefulWidget {
   final VoidCallback? onMenu;
   final VoidCallback? onFavorite;
   final VoidCallback? onMute;
+
+  /// View / Select (keyboard V); null → [onMenu].
+  final VoidCallback? onView;
   final VoidCallback? onSearch;
   final void Function(TraversalDirection direction)? onDirection;
   final VoidCallback? onPageUp;
@@ -294,6 +302,7 @@ class _SdtvInputScopeState extends State<SdtvInputScope> {
       ..onMenu = widget.onMenu
       ..onFavorite = widget.onFavorite
       ..onMute = widget.onMute
+      ..onView = widget.onView
       ..onDirection = widget.onDirection
       ..onPageUp = widget.onPageUp
       ..onPageDown = widget.onPageDown;
@@ -307,14 +316,12 @@ class _SdtvInputScopeState extends State<SdtvInputScope> {
       onMenu: widget.onMenu,
       onFavorite: widget.onFavorite,
       onMute: widget.onMute,
+      onView: widget.onView,
       onDirection: widget.onDirection,
       onPageUp: widget.onPageUp,
       onPageDown: widget.onPageDown,
       child: Shortcuts(
-        shortcuts: {
-          ...sdtvNavigationShortcuts(),
-          ...widget.extraShortcuts,
-        },
+        shortcuts: {...sdtvNavigationShortcuts(), ...widget.extraShortcuts},
         child: Actions(
           actions: {
             ...sdtvDefaultActions(
@@ -324,6 +331,12 @@ class _SdtvInputScopeState extends State<SdtvInputScope> {
               onFavorite: widget.onFavorite,
               onMute: widget.onMute,
               onSearch: widget.onSearch,
+            ),
+            SdtvViewIntent: CallbackAction<SdtvViewIntent>(
+              onInvoke: (_) {
+                (widget.onView ?? widget.onMenu)?.call();
+                return null;
+              },
             ),
             SdtvPageUpIntent: CallbackAction<SdtvPageUpIntent>(
               onInvoke: (_) {

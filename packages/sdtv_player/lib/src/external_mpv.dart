@@ -59,6 +59,8 @@ PLAYLIST_NEXT script-message sdtv-key page-down
 < script-message sdtv-key page-up
 > script-message sdtv-key page-down
 n script-message sdtv-key page-down
+# Previous channel (live; the pad's is set in Settings → Player)
+l script-message sdtv-key last-channel
 # Menu (subs / audio / mute) and quit to the guide
 TAB script-message sdtv-key menu
 MENU script-message sdtv-key menu

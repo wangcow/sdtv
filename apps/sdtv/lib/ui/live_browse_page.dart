@@ -7,6 +7,7 @@ import 'package:sdtv_core/sdtv_core.dart';
 import 'package:sdtv_input/sdtv_input.dart';
 
 import '../build_info.dart';
+import '../services/channel_prefs.dart';
 import '../services/saved_source.dart';
 import '../services/subtitle_prefs.dart';
 import '../state/session_controller.dart';
@@ -236,6 +237,28 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         'Audio language',
         value: session.audioLanguage?.label ?? 'File default',
         subtitle: 'For videos with more than one audio track',
+      ),
+      MenuEntry(
+        'recent_style',
+        Icons.history_rounded,
+        'Recent channels',
+        value: session.recentChannelsStyle.label,
+        subtitle: session.recentChannelsStyle == RecentChannelsStyle.button
+            ? 'A Recent button on the live overlay opens the strip'
+            : 'The strip sits above the overlay buttons; ↑ goes into it',
+      ),
+      MenuEntry(
+        'last_channel_button',
+        Icons.swap_horiz_rounded,
+        'Previous channel button',
+        value: session.lastChannelButton.label,
+        subtitle: switch (session.lastChannelButton) {
+          LastChannelButton.view =>
+            'View flips to the last channel while watching live',
+          LastChannelButton.y =>
+            'Y flips channels; star from the overlay\'s Favourite button',
+          LastChannelButton.x => 'X flips channels; mute from the ☰ menu',
+        },
       ),
       MenuEntry(
         'live_picture',
@@ -1385,6 +1408,16 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
 
   /// A key pressed while the mpv window has focus (PC keyboard). Routed to
   /// the same handlers as the gamepad, so HUD, menus and zapping match.
+  /// Watching live, [button] is the previous-channel button (Settings →
+  /// Player): flip channels and say the press is used.
+  bool _padIsLastChannel(LastChannelButton button) {
+    if (session.lastChannelButton != button) return false;
+    if (!session.isWatchingExternal || session.watchingVod) return false;
+    if (_overlayOpen || session.isWatchMenuActive) return false;
+    _mpvHudKey.currentState?.lastChannel();
+    return true;
+  }
+
   void _onMpvKey(String key) {
     if (!mounted || !session.isWatchingExternal) return;
     // Deck: Steam also injects a key (Esc for B, Enter for A) for a pad
@@ -1417,6 +1450,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         unawaited(session.watchCycleMute());
       case 'favorite':
         unawaited(_toggleFavorite());
+      case 'last-channel':
+        _mpvHudKey.currentState?.lastChannel();
       case 'playpause':
         _mpvHudKey.currentState?.togglePause();
       case 'quit':
@@ -2226,6 +2261,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         await session.toggleLivePicture();
       case 'ui_size':
         await session.nextUiSize();
+      case 'recent_style':
+        await session.nextRecentChannelsStyle();
+      case 'last_channel_button':
+        await session.stepLastChannelButton(delta);
       default:
         return false;
     }
@@ -2304,6 +2343,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         await session.toggleLivePicture();
       case 'ui_size':
         await session.nextUiSize();
+      case 'recent_style':
+        await session.nextRecentChannelsStyle();
+      case 'last_channel_button':
+        await session.stepLastChannelButton(1);
       case 'omdb_key':
         _openKeyEntry('omdb');
       case 'tmdb_key':
@@ -3472,9 +3515,15 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       onMenu: _openMenu,
       onSearch: _openSearch,
       onFavorite: () {
+        if (_padIsLastChannel(LastChannelButton.y)) return;
         unawaited(_toggleFavorite());
       },
+      onView: () {
+        if (_padIsLastChannel(LastChannelButton.view)) return;
+        _openMenu();
+      },
       onMute: () {
+        if (_padIsLastChannel(LastChannelButton.x)) return;
         if (session.isWatchingExternal) {
           unawaited(session.watchCycleMute());
         } else if (_searchOpen || _switchSourceOpen || _unfavOpen) {

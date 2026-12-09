@@ -13,6 +13,11 @@ class SdtvMenuIntent extends Intent {
   const SdtvMenuIntent();
 }
 
+/// View / Select (keyboard: V). The menu unless the page gives it a job.
+class SdtvViewIntent extends Intent {
+  const SdtvViewIntent();
+}
+
 class SdtvPageUpIntent extends Intent {
   const SdtvPageUpIntent();
 }

@@ -8,6 +8,7 @@ import 'package:sdtv_core/sdtv_core.dart';
 import 'package:sdtv_player/sdtv_player.dart';
 
 import '../../services/artwork_cache.dart';
+import '../../services/channel_prefs.dart';
 import '../../state/session_controller.dart';
 import '../../state/hud_toast.dart';
 import 'hud_toast_card.dart';
@@ -229,6 +230,81 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
   DateTime? _osdAt;
 
   PlayerChromeFocus _focus = PlayerChromeFocus.playPause;
+
+  /// Recent strip opened with the Recent button (style "Recent button").
+  bool _recentOpen = false;
+
+  /// Highlighted channel in the Recent strip; null while on the buttons.
+  int? _recentIndex;
+
+  /// Decoded logos for the strip, by stream id (null: no logo).
+  final Map<int, ImageProvider?> _recentLogos = {};
+  final Set<int> _recentLogoLoading = {};
+
+  /// Most channels in the strip.
+  static const recentStripMax = 8;
+
+  RecentChannelsStyle get _recentStyle => widget.session.recentChannelsStyle;
+
+  List<LiveChannel> get _recent =>
+      widget.session.recentChannels.take(recentStripMax).toList();
+
+  /// The strip is on screen (live, overlay up, something to show).
+  bool get _recentVisible =>
+      !_vod &&
+      _showHud &&
+      _recent.isNotEmpty &&
+      (_recentStyle == RecentChannelsStyle.always || _recentOpen);
+
+  void _loadRecentLogos() {
+    for (final ch in _recent) {
+      if (_recentLogos.containsKey(ch.streamId) ||
+          !_recentLogoLoading.add(ch.streamId)) {
+        continue;
+      }
+      unawaited(
+        _loadImage(
+          ArtworkCache.kindChannel,
+          '${ch.streamId}',
+          ch.streamIcon,
+        ).then((img) {
+          _recentLogoLoading.remove(ch.streamId);
+          if (!mounted) return;
+          setState(() => _recentLogos[ch.streamId] = img);
+          _scheduleCapture();
+        }),
+      );
+    }
+  }
+
+  /// Out of the strip, back on the buttons (the Recent button if that's
+  /// how it was opened, which closes it).
+  void _leaveRecent() {
+    setState(() {
+      _recentIndex = null;
+      if (_recentOpen) {
+        _recentOpen = false;
+        _focus = PlayerChromeFocus.recent;
+      }
+    });
+    _bumpHud();
+  }
+
+  void _pickRecent(int i) {
+    final list = _recent;
+    if (i < 0 || i >= list.length) return;
+    final ch = list[i];
+    setState(() {
+      _recentIndex = null;
+      _recentOpen = false;
+      if (_focus == PlayerChromeFocus.recent) {
+        _focus = PlayerChromeFocus.playPause;
+      }
+    });
+    _bumpHud();
+    unawaited(widget.session.watchJumpTo(ch));
+  }
+
   PlayerChromeFocus _lastRowFocus = PlayerChromeFocus.playPause;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
@@ -258,6 +334,9 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
         PlayerChromeFocus.nextChannel,
         // Appears after the first zap.
         if (widget.session.hasLastChannel) PlayerChromeFocus.lastChannel,
+        if (_recentStyle == RecentChannelsStyle.button &&
+            widget.session.recentChannels.isNotEmpty)
+          PlayerChromeFocus.recent,
         PlayerChromeFocus.subtitles,
         PlayerChromeFocus.audio,
         if (widget.session.nowPlaying != null) PlayerChromeFocus.favorite,
@@ -386,6 +465,13 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
       case PlayerChromeFocus.lastChannel:
         _bumpHud();
         unawaited(widget.session.watchLastChannel());
+      case PlayerChromeFocus.recent:
+        setState(() {
+          _recentOpen = true;
+          _recentIndex = 0;
+        });
+        _loadRecentLogos();
+        _bumpHud();
       case PlayerChromeFocus.nextEpisode:
         _bumpHud();
         unawaited(widget.session.watchNextEpisode());
@@ -535,7 +621,11 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
     if (!_paused) {
       _hideHudTimer = Timer(_hudHideAfter, () {
         if (!mounted || _paused) return;
-        setState(() => _showHud = false);
+        setState(() {
+          _showHud = false;
+          _recentOpen = false;
+          _recentIndex = null;
+        });
         _syncTick();
         // Only the chrome: a toast (e.g. volume) can outlive it.
         unawaited(_overlay.removeBand(ExternalMpvLauncher.bitmapOverlayId));
@@ -584,6 +674,12 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
       _bumpHud();
       return;
     }
+    final ri = _recentIndex;
+    if (ri != null && _recentVisible) {
+      setState(() => _recentIndex = (ri + delta).clamp(0, _recent.length - 1));
+      _bumpHud();
+      return;
+    }
     _moveFocus(delta);
   }
 
@@ -592,6 +688,22 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
   /// HUD up, so ↑↓ never got back to volume). Titles: the scrubber.
   void vertical(int delta) {
     if (widget.session.isWatchMenuActive) return;
+    // Live with the Recent strip up: ↑ into it, ↓ back to the buttons.
+    if (_recentVisible) {
+      if (_recentIndex != null) {
+        if (delta > 0) {
+          _leaveRecent();
+        } else {
+          _bumpHud();
+        }
+        return;
+      }
+      if (delta < 0) {
+        setState(() => _recentIndex = 0);
+        _bumpHud();
+        return;
+      }
+    }
     if (!_vod || !_showHud) {
       unawaited(widget.session.watchVolumeDelta(delta < 0 ? 5 : -5));
       return;
@@ -628,13 +740,29 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
       _bumpHud();
       return;
     }
+    final ri = _recentIndex;
+    if (ri != null && _recentVisible) {
+      _pickRecent(ri);
+      return;
+    }
     _activate(_focus);
+  }
+
+  /// The previous-channel pad button (Settings → Player).
+  void lastChannel() {
+    if (_vod) return;
+    _bumpHud();
+    unawaited(widget.session.watchLastChannel());
   }
 
   /// B while the HUD is up hides it (the video keeps going, or stays
   /// paused). B with the HUD hidden returns false so the page can leave
   /// playback.
   bool handleBack() {
+    if (_recentIndex != null && _recentVisible) {
+      _leaveRecent();
+      return true;
+    }
     if (!_showHud) return false;
     _hideChrome();
     return true;
@@ -642,7 +770,11 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
 
   void _hideChrome() {
     _hideHudTimer?.cancel();
-    setState(() => _showHud = false);
+    setState(() {
+      _showHud = false;
+      _recentOpen = false;
+      _recentIndex = null;
+    });
     _syncTick();
     // Only the chrome: a toast can outlive it.
     unawaited(_overlay.removeBand(ExternalMpvLauncher.bitmapOverlayId));
@@ -967,6 +1099,7 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
   }
 
   Widget _chrome(LiveChannel? ch) {
+    if (_recentVisible) _loadRecentLogos(); // async; redraws when decoded
     return PlayerChrome(
       topBandKey: _topBandKey,
       bottomBandKey: _bottomBandKey,
@@ -987,6 +1120,14 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
       subtitleLabel: _info.subtitles,
       audioLabel: _info.audio,
       infoChips: _info.chips,
+      recent: _recentVisible
+          ? [
+              for (final c in _recent)
+                ChromeRecent(name: c.name, logo: _recentLogos[c.streamId]),
+            ]
+          : const [],
+      recentFocus: _recentIndex,
+      onRecent: _pickRecent,
       clock: _clockLabel(DateTime.now()),
       onAction: _activate,
       onScrub: _canSeek

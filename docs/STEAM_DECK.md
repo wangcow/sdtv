@@ -87,6 +87,12 @@ decodes in hardware (VA-API). sdtv's controls are drawn on top of the
 picture and hide after a few seconds; **B** hides them, and **B** again goes
 back to the guide. The full button map is in [CONTROLLER.md](CONTROLLER.md).
 
+Watching two games at once: the **View** button (left of the screen) flips
+between this channel and the last one, from any category. The overlay's
+**Recent** button lists the last channels you watched. **Settings → Player**
+picks the button (View, Y or X) and whether the recent strip is a button or
+always shown.
+
 mpv from **Discover** is the Flathub app `io.mpv.Mpv`. That is a Flatpak,
 not `/usr/bin/mpv`, which is normal: sdtv finds either.
 

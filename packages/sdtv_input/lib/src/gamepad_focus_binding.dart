@@ -271,6 +271,8 @@ class _SdtvGamepadBindingState extends State<SdtvGamepadBinding>
         cbs.onBack?.call();
       case GamepadEdge.menu:
         cbs.onMenu?.call();
+      case GamepadEdge.view:
+        (cbs.onView ?? cbs.onMenu)?.call();
       case GamepadEdge.favorite:
         cbs.onFavorite?.call();
       case GamepadEdge.mute:

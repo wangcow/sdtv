@@ -111,14 +111,14 @@ Stock mpv OSC (seek bar) is **disabled** — on live it rewinds the cache. Style
 
 ## Watching (external mpv — daily default)
 
-Flutter keeps reading the pad (Deck). Keyboard maps apply when mpv has focus (desktop): Space / P pause, Esc / Q quit, PageUp / PageDown channel, arrows volume.
+Flutter keeps reading the pad (Deck). Keyboard maps apply when mpv has focus (desktop): Space / P pause, Esc / Q quit, PageUp / PageDown channel, L previous channel, arrows volume.
 
 The Flutter HUD starts visible, then hides. **← / →** or **A** brings it back.
 
 | Action | When | Deck / Xbox |
 |--------|------|-------------|
 | Show HUD | Hidden | ← / → or A |
-| Move chrome | HUD visible | ← / → along the buttons. Live: Prev ch · Play · Next ch · **Last ch** (flips to the channel you came from, after the first zap) · CC · Audio · Favourite · Guide. Movies / episodes: −10s · Play · +10s · **Next ep** (shows) · CC · Audio · Back |
+| Move chrome | HUD visible | ← / → along the buttons. Live: Prev ch · Play · Next ch · **Last ch** (flips to the channel watched before this one) · **Recent** (when Settings → Recent channels is *Recent button*) · CC · Audio · Favourite · Guide. Movies / episodes: −10s · Play · +10s · **Next ep** (shows) · CC · Audio · Back |
 | Scrubber | VOD HUD | ↑ focuses the bar · ← / → seeks · ↓ leaves it |
 | Channel − / + | Live | LB / RB, or the Prev / Next ch buttons |
 | Seek ±10s | Movie / episode | LB / RB |
@@ -127,9 +127,13 @@ The Flutter HUD starts visible, then hides. **← / →** or **A** brings it bac
 | Focus Back | HUD visible | B |
 | Quit to guide | HUD hidden, or Back focused | B |
 | Subs / audio / mute | Any time | ☰ opens the text menu (pauses). B or ☰ closes it and keeps playing |
-| Mute | Any time | X |
+| Mute | Any time | X (unless X is the previous-channel button) |
+| Previous channel | Live | **View** by default (Settings → Player → *Previous channel button*: View, Y or X). Press again to flip back |
+| Recent channels | Live, HUD visible | *Recent button*: Recent opens the strip. *Always shown*: the strip sits above the buttons and ↑ goes into it. ← / → picks, A switches, ↓ or B goes back to the buttons |
 
-Zap walks the **current list** (★ Favorites or the category you played from).
+Zap walks the **current list** (★ Favorites or the category you played from). Last ch and Recent can reach any category; LB / RB then walk that channel's list.
+
+**Channel history.** sdtv keeps the last 10 live channels per provider, on this device, across restarts. A channel you pick (guide, Last ch, Recent) counts at once; one reached with LB / RB counts after 10 seconds, so zapping past channels doesn't fill it. When View is the previous-channel button it still opens the menu everywhere but live TV; when Y or X is, star the channel with the HUD's Favourite button and mute from the ☰ menu.
 
 ### TV Guide (Live right pane)
 
