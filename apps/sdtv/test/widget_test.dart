@@ -81,7 +81,8 @@ void main() {
 
     expect(find.textContaining('CATEGORIES'), findsOneWidget);
     expect(find.text('Entertainment'), findsOneWidget);
-    expect(find.textContaining('DEMO'), findsOneWidget);
+    // Playlist type and account are in ☰, not the header.
+    expect(find.textContaining('DEMO'), findsNothing);
     // Footer controls render as key caps + actions. X no longer hides in
     // the guide, and → guide is gone (the guide is already on screen).
     expect(find.text('LB/RB'), findsOneWidget);
@@ -115,6 +116,41 @@ void main() {
     expect(find.text('mpv overlay'), findsNothing);
     // Let the live path's "mini guide once mpv is up" wait run out.
     await _pumpFor(tester, const Duration(seconds: 6));
+  });
+
+  testWidgets('live guide: categories fold in the channels; hints name it', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    await _pumpDemo(tester);
+    await _pumpUntil(tester, find.textContaining('Mock Entertainment 1'));
+    double railWidth() => tester.getSize(find.byType(ClipRect).first).width;
+
+    // On the categories: the list is open; A names the category.
+    expect(railWidth(), greaterThan(100));
+    expect(find.text('open Entertainment'), findsOneWidget);
+
+    // → into the channels: the list folds; A names the channel.
+    await _pastActivateCooldown(tester);
+    _invoke(
+      tester,
+      find.text('CATEGORIES'),
+      const DirectionalFocusIntent(TraversalDirection.right),
+    );
+    await tester.pump();
+    expect(railWidth(), 0);
+    expect(find.textContaining('watch Mock Entertainment'), findsOneWidget);
+    expect(find.text('star'), findsOneWidget);
+
+    // ← brings it back.
+    await _pastActivateCooldown(tester);
+    _invoke(
+      tester,
+      find.text('CATEGORIES'),
+      const DirectionalFocusIntent(TraversalDirection.left),
+    );
+    await tester.pump();
+    expect(railWidth(), greaterThan(100));
   });
 
   testWidgets('Play Now on a movie plays on mpv', (tester) async {
@@ -595,7 +631,7 @@ void main() {
     // B leaves Manage categories for Settings, not the guide.
     await press(const SdtvBackIntent());
     expect(find.textContaining('A move'), findsNothing);
-    expect(find.text('Switch playlist'), findsOneWidget);
+    expect(find.text('Manage categories'), findsOneWidget);
 
     // Leaving saves the order for this playlist.
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -624,12 +660,10 @@ void main() {
       await _pastActivateCooldown(tester);
       _invoke(
         tester,
-        // Any row on screen: the Settings list scrolls at 720p.
+        // Any widget of the page on top.
         [
           'Exit sdtv',
-          'Interface size',
-          'About sdtv',
-          'Sign out',
+          'Settings',
         ].map(find.text).firstWhere((f) => f.evaluate().isNotEmpty).first,
         intent,
       );
@@ -639,60 +673,65 @@ void main() {
     await press(const DirectionalFocusIntent(TraversalDirection.down));
     expect(_focusedMenuRow(), 'Settings');
     await press(const SdtvConfirmIntent());
-    await _pumpUntil(tester, find.text('Manage categories'));
-    for (final row in [
-      'Switch playlist',
-      'Manage categories',
-      'Subtitles',
-      'Subtitle language',
-      'Audio language',
-      'Live TV picture',
-      'Interface size',
-    ]) {
-      expect(find.text(row), findsOneWidget, reason: row);
+    await _pumpUntil(tester, find.text('Switch playlist'));
+    // Sections on the left; only the selected section's rows on the right.
+    for (final sec in ['Playlist', 'Guide', 'Display', 'Player', 'About']) {
+      expect(find.text(sec), findsWidgets, reason: sec);
     }
+    expect(find.text('Manage categories'), findsNothing);
 
-    // Display → Interface size: Standard; A → Small, A → Standard.
-    for (var i = 0; i < 2; i++) {
-      await press(const DirectionalFocusIntent(TraversalDirection.down));
-    }
+    // LB/RB jump sections: RB ×2 → Display.
+    await press(const SdtvPageDownIntent());
+    await press(const SdtvPageDownIntent());
     expect(_focusedMenuRow(), 'Interface size');
+    expect(find.text('Switch playlist'), findsNothing);
+
+    // ←→ change a value in place; A steps it too.
     expect(session.uiSize, UiSize.standard);
-    await press(const SdtvConfirmIntent());
+    await press(const DirectionalFocusIntent(TraversalDirection.right));
     await tester.pump();
     expect(session.uiSize, UiSize.small);
-    expect(find.textContaining('Small ·'), findsOneWidget);
+    expect(find.byKey(const ValueKey('setting-value-Small')), findsOneWidget);
     await press(const SdtvConfirmIntent());
     await tester.pump();
     expect(session.uiSize, UiSize.standard);
 
-    // Player → Subtitles: Off by default; A turns it on.
+    // ↓ crosses into Player → Subtitles: Off by default.
     await press(const DirectionalFocusIntent(TraversalDirection.down));
     expect(_focusedMenuRow(), 'Subtitles');
+    expect(find.text('Live TV picture'), findsOneWidget);
     expect(session.subtitleMode, SubtitleMode.off);
-    await press(const SdtvConfirmIntent());
+    await press(const DirectionalFocusIntent(TraversalDirection.left));
     await tester.pump();
     expect(session.subtitleMode, SubtitleMode.on);
-    expect(find.textContaining('On · English'), findsOneWidget);
+    expect(find.byKey(const ValueKey('setting-value-On')), findsOneWidget);
+
+    // Languages step both ways.
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    expect(_focusedMenuRow(), 'Subtitle language');
+    await press(const DirectionalFocusIntent(TraversalDirection.left));
+    await tester.pump();
+    expect(session.subtitleLanguage.label, 'Arabic');
+    await press(const DirectionalFocusIntent(TraversalDirection.right));
+    await tester.pump();
+    expect(session.subtitleLanguage.label, 'English');
+
+    // ←→ on a row with no value does nothing.
+    await press(const SdtvPageDownIntent());
+    expect(_focusedMenuRow(), 'About sdtv');
+    await press(const DirectionalFocusIntent(TraversalDirection.right));
+    expect(find.text('About sdtv'), findsWidgets);
 
     // Sign out: the first A only arms it.
-    for (var i = 0; i < 5; i++) {
-      await press(const DirectionalFocusIntent(TraversalDirection.down));
-      // Let the list scroll the selected row on screen.
-      await _pumpFor(tester, const Duration(milliseconds: 200));
-    }
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
     expect(_focusedMenuRow(), 'Sign out');
-    expect(
-      tester.getBottomLeft(find.text('Sign out')).dy,
-      lessThan(tester.getSize(find.byType(Scaffold).last).height),
-    );
     await press(const SdtvConfirmIntent());
     expect(find.text('Press A again to sign out'), findsOneWidget);
     expect(session.phase, isNot(SessionPhase.login));
 
     // B leaves Settings.
     await press(const SdtvBackIntent());
-    expect(find.text('Manage categories'), findsNothing);
+    expect(find.text('Sign out'), findsNothing);
     await _pumpFor(tester, const Duration(seconds: 5));
   });
 
@@ -953,7 +992,9 @@ void _invoke(WidgetTester tester, Finder finder, Intent intent) {
 /// Title of the focused row in the ☰ menu or Settings.
 String _focusedMenuRow() {
   final rows = find.byWidgetPredicate(
-    (w) => w.runtimeType.toString() == '_Row' && (w as dynamic).focused == true,
+    (w) =>
+        const {'_Row', '_SettingRow'}.contains(w.runtimeType.toString()) &&
+        (w as dynamic).focused == true,
   );
   return ((rows.evaluate().first.widget as dynamic).entry as dynamic).title
       as String;

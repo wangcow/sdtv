@@ -107,4 +107,16 @@ void main() {
     expect(find.text('Headlines'), findsWidgets);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
+
+  test('channel-number slot fits the longest number, up to 4 digits', () {
+    LiveChannel ch(int n) =>
+        LiveChannel(streamId: n, name: '$n', categoryId: 'x', num: n);
+    final one = epgNumberWidth([ch(3), ch(4)]);
+    final three = epgNumberWidth([ch(3), ch(565)]);
+    final four = epgNumberWidth([ch(5483)]);
+    expect(one, lessThan(three));
+    expect(three, lessThan(four));
+    expect(epgNumberWidth([ch(123456)]), four);
+    expect(four, lessThanOrEqualTo(46));
+  });
 }

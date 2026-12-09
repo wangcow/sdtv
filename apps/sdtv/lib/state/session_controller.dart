@@ -186,17 +186,13 @@ class SessionController extends ChangeNotifier {
     externalMpv.sharpLive = livePicture == LivePicture.sharp;
   }
 
-  /// Settings → Player: File default → each language → File default.
-  Future<void> nextAudioLanguage() async {
-    final cur = audioLanguage;
-    final SubtitleLanguage? next;
-    if (cur == null) {
-      next = SubtitleLanguage.all.first;
-    } else if (cur == SubtitleLanguage.all.last) {
-      next = null;
-    } else {
-      next = cur.next;
-    }
+  /// Settings → Player: File default → each language → File default
+  /// ([delta] −1 goes the other way).
+  Future<void> nextAudioLanguage([int delta = 1]) async {
+    final options = <SubtitleLanguage?>[null, ...SubtitleLanguage.all];
+    final n = options.length;
+    final at = options.indexOf(audioLanguage);
+    final next = options[((at + delta) % n + n) % n];
     await _settings.setAudioLanguage(next);
     _applySubtitlePrefs();
     notifyListeners();
@@ -222,8 +218,8 @@ class SessionController extends ChangeNotifier {
   }
 
   /// Settings → Player: step to the next subtitle language.
-  Future<void> nextSubtitleLanguage() async {
-    await _settings.setSubtitleLanguage(subtitleLanguage.next);
+  Future<void> nextSubtitleLanguage([int delta = 1]) async {
+    await _settings.setSubtitleLanguage(subtitleLanguage.step(delta));
     _applySubtitlePrefs();
     notifyListeners();
   }

@@ -7,7 +7,6 @@ import 'package:sdtv_core/sdtv_core.dart';
 import 'package:sdtv_input/sdtv_input.dart';
 
 import '../build_info.dart';
-import '../services/display_prefs.dart';
 import '../services/saved_source.dart';
 import '../services/subtitle_prefs.dart';
 import '../state/session_controller.dart';
@@ -179,6 +178,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         Icons.playlist_play_rounded,
         'Switch playlist',
         section: 'Playlist',
+        opens: true,
         subtitle: session.useDemo
             ? 'Demo playlist'
             : active ??
@@ -191,6 +191,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         Icons.category_outlined,
         'Manage categories',
         section: 'Guide',
+        opens: true,
         subtitle: hidden == 0
             ? 'Reorder or hide Live, Movies and TV Shows categories'
             : 'Reorder or hide · $hidden hidden',
@@ -200,45 +201,47 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         Icons.format_size_rounded,
         'Interface size',
         section: 'Display',
-        subtitle: switch (session.uiSize) {
-          UiSize.standard => 'Standard · Small fits more on screen',
-          UiSize.small => 'Small · more channels and rows on screen',
-        },
+        value: session.uiSize.label,
+        subtitle: 'Small fits more on screen',
       ),
       MenuEntry(
         'subtitles',
         Icons.closed_caption_outlined,
         'Subtitles',
         section: 'Player',
+        value: session.subtitleMode == SubtitleMode.off ? 'Off' : 'On',
         subtitle: session.subtitleMode == SubtitleMode.off
-            ? 'Off · turn on per video from the watch menu'
-            : 'On · ${session.subtitleLanguage.label} when available',
+            ? 'Turn on per video from the watch menu'
+            : 'In the subtitle language when a video has it',
       ),
       MenuEntry(
         'subtitle_lang',
         Icons.translate_rounded,
         'Subtitle language',
-        subtitle: session.subtitleLanguage.label,
+        value: session.subtitleLanguage.label,
       ),
       MenuEntry(
         'audio_lang',
         Icons.record_voice_over_outlined,
         'Audio language',
-        subtitle: session.audioLanguage?.label ?? "File default",
+        value: session.audioLanguage?.label ?? 'File default',
+        subtitle: 'For videos with more than one audio track',
       ),
       MenuEntry(
         'live_picture',
         Icons.hd_outlined,
         'Live TV picture',
+        value: session.livePicture == LivePicture.sharp ? 'Sharp' : 'Smooth',
         subtitle: session.livePicture == LivePicture.sharp
-            ? 'Sharp · switch to Smooth if live channels stutter'
-            : 'Smooth · softer, lightest on the Deck',
+            ? 'Switch to Smooth if live channels stutter'
+            : 'Softer, lightest on the Deck',
       ),
       MenuEntry(
         'about',
         Icons.info_outline_rounded,
         'About sdtv',
         section: 'About',
+        opens: true,
         subtitle: '${SdtvBuildInfo.label} · drawn at $_drawnSize',
       ),
       MenuEntry(
@@ -262,6 +265,9 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   }
 
   bool get _isLive => session.guideSection == GuideSection.live;
+
+  /// Live guide with the pad in the channels: the category list is folded.
+  bool get _categoriesFolded => _isLive && _column == 1 && !_sectionFocus;
   bool get _isMovies => session.guideSection == GuideSection.movies;
   bool get _isSeries => session.guideSection == GuideSection.series;
   bool get _isPosterGuide => _isMovies || _isSeries;
@@ -1035,6 +1041,13 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       return;
     }
 
+    if (_settingsOnTop) {
+      if (!_acceptNav()) return;
+      final entries = _settingsEntries;
+      final id = entries[_settingsIndex.clamp(0, entries.length - 1)].id;
+      unawaited(_adjustSetting(id, delta < 0 ? -1 : 1));
+      return;
+    }
     if (_overlayOpen) {
       return;
     }
@@ -1104,13 +1117,11 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     // page underneath.
     if (_overlayOpen) {
       // The ☰ menu and Settings move with the D-pad / stick only.
-      final menuOnTop =
-          _menuOpen ||
-          (_settingsOpen &&
-              !_switchSourceOpen &&
-              !_manageCatsOpen &&
-              !_aboutOpen);
-      if (menuOnTop) return;
+      if (_settingsOnTop) {
+        if (_acceptNav()) _jumpSettingsSection(delta < 0 ? -1 : 1);
+        return;
+      }
+      if (_menuOpen) return;
       if (_manageCatsOpen) {
         if (!_manageMoving && _acceptNav()) {
           _cycleManageSection(delta < 0 ? -1 : 1);
@@ -1920,6 +1931,41 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     _signOutTimer?.cancel();
     _signOutArmed = false;
   }
+
+  /// ←→ on a Settings row with a value: step it. False for other rows.
+  Future<bool> _adjustSetting(String id, int delta) async {
+    switch (id) {
+      case 'subtitles':
+        await session.toggleSubtitleMode();
+      case 'subtitle_lang':
+        await session.nextSubtitleLanguage(delta);
+      case 'audio_lang':
+        await session.nextAudioLanguage(delta);
+      case 'live_picture':
+        await session.toggleLivePicture();
+      case 'ui_size':
+        await session.nextUiSize();
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  /// LB/RB in Settings: the first row of the previous / next section.
+  void _jumpSettingsSection(int delta) {
+    final sections = settingsSections(_settingsEntries);
+    if (sections.isEmpty) return;
+    final at = sections.indexWhere((s) => s.contains(_settingsIndex));
+    final n = sections.length;
+    final next = sections[((at < 0 ? 0 : at) + delta + n) % n];
+    setState(() {
+      _settingsIndex = next.first;
+      _disarmSignOut();
+    });
+  }
+
+  bool get _settingsOnTop =>
+      _settingsOpen && !_switchSourceOpen && !_manageCatsOpen && !_aboutOpen;
 
   Future<void> _runSettingsAction(String id) async {
     if (id != 'signout') {
@@ -2932,7 +2978,29 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     return bits.join(' · ');
   }
 
+  /// [name] cut to fit a hint (and never splitting it on `·`).
+  static String _hintName(String name) {
+    final n = name.replaceAll('★', '').replaceAll('·', '-').trim();
+    return n.length <= 24 ? n : '${n.substring(0, 23).trimRight()}…';
+  }
+
+  String get _focusedCategoryHint {
+    final cats = _browseCategoriesOf(session.guideSection);
+    if (cats.isEmpty) return '';
+    return _hintName(cats[_catIndex.clamp(0, cats.length - 1)].categoryName);
+  }
+
+  String get _focusedChannelHint {
+    final chans = session.channelsInCategory;
+    if (chans.isEmpty) return '';
+    return _hintName(chans[_chanIndex.clamp(0, chans.length - 1)].name);
+  }
+
+  /// The hint bar: what each button does on what is focused now.
   String get _footerHint {
+    if (_sectionFocus) {
+      return '←→ tabs · ↓ back · ☰ menu';
+    }
     if (_isPosterGuide) {
       if (_seriesEpisodesOpen) {
         final seasons = session.seriesCatalog?.seasons ?? const [];
@@ -2944,17 +3012,24 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         return '↑↓ actions · A select · Y star · B back';
       }
       if (_column == 1) {
-        return '↑↓←→ posters · A title · B cats · LB/RB section';
+        return '↑↓←→ posters · A details · B categories · LB/RB tabs';
       }
-      return '↑↓ cats · A open · LB/RB section · ☰ menu';
+      final cat = _focusedCategoryHint;
+      return '↑↓ categories · A open${cat.isEmpty ? '' : ' $cat'} · '
+          'LB/RB tabs · ☰ menu';
     }
     if (_column == 1) {
+      final ch = _focusedChannelHint;
+      final watch = 'A watch${ch.isEmpty ? '' : ' $ch'}';
       if (_epgAwayFromNow) {
-        return '↑↓ channels · A play · ← cats · B now · LB/RB section';
+        return '↑↓ channels · $watch · Y star · B back to now · '
+            '← categories';
       }
-      return '↑↓ channels · A play · ←/B cats · LB/RB section';
+      return '↑↓ channels · $watch · Y star · ← categories · LB/RB tabs';
     }
-    return '↑↓ cats · A channels · LB/RB section · ☰ menu';
+    final cat = _focusedCategoryHint;
+    return '↑↓ categories · A open${cat.isEmpty ? '' : ' $cat'} · '
+        'LB/RB tabs · ☰ menu';
   }
 
   /// Quit the process so Game Mode returns to Steam (no STEAM → Exit game).
@@ -3107,61 +3182,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                               focused: _sectionFocus && series,
                             ),
                           ],
-                          const Spacer(),
-                          // Deploy fingerprint — must change after each package-deck.
-                          Text(
-                            SdtvBuildInfo.label,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.outline.withValues(
-                                alpha: 0.6,
-                              ),
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: theme.colorScheme.primary.withValues(
-                                  alpha: 0.6,
-                                ),
-                              ),
-                            ),
-                            child: Text(
-                              session.useDemo
-                                  ? 'DEMO'
-                                  : session.useM3u
-                                  ? 'M3U'
-                                  : session.mockCatalog
-                                  ? 'MOCK'
-                                  : 'XTREAM',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Icon(
-                            Icons.account_circle_outlined,
-                            size: 20,
-                            color: theme.colorScheme.outline,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            user,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.75,
-                              ),
-                            ),
-                          ),
+                          // Build, playlist type and account live in
+                          // ☰ and Settings → About, not on every screen.
                         ],
                       ),
                     ),
@@ -3169,105 +3191,129 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          SizedBox(
-                            width: 250,
-                            child: ListView.builder(
-                              controller: _catScroll,
-                              padding: const EdgeInsets.fromLTRB(16, 8, 10, 24),
-                              itemCount: cats.length + 1,
-                              itemBuilder: (context, index) {
-                                if (index == 0) {
-                                  final hiddenN = session.hiddenCountFor(
-                                    session.guideSection,
-                                  );
-                                  return SizedBox(
-                                    height: _listHeaderExtent,
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        movies
-                                            ? (session.vodError ??
-                                                  (hiddenN > 0
-                                                      ? 'MOVIES · $hiddenN hidden'
-                                                      : 'MOVIES'))
-                                            : series
-                                            ? (session.seriesError ??
-                                                  (hiddenN > 0
-                                                      ? 'TV SHOWS · $hiddenN hidden'
-                                                      : 'TV SHOWS'))
-                                            : (hiddenN > 0
-                                                  ? 'CATEGORIES · $hiddenN hidden'
-                                                  : 'CATEGORIES'),
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              color: theme.colorScheme.outline,
-                                              letterSpacing: 1.1,
-                                            ),
-                                      ),
-                                    ),
-                                  );
-                                }
-                                final i = index - 1;
-                                // Show cursor even when focus is on the other column.
-                                final selected = _catIndex == i;
-                                final focused =
-                                    !_sectionFocus && _column == 0 && selected;
-                                final isFavCat =
-                                    cats[i].categoryId == kFavoritesCategoryId;
-                                final favN = movies
-                                    ? session.vodFavoriteCount
-                                    : series
-                                    ? session.seriesFavoriteCount
-                                    : session.favoriteCount;
-                                return SizedBox(
-                                  height: _catRowExtent,
-                                  child: Padding(
-                                    padding: const EdgeInsets.only(bottom: 4),
-                                    child: _CategoryRow(
-                                      // The row draws its own star icon.
-                                      label: isFavCat
-                                          ? cats[i].categoryName
-                                                .replaceFirst('★', '')
-                                                .trim()
-                                          : cats[i].categoryName,
-                                      count: isFavCat && favN > 0 ? favN : null,
-                                      icon: isFavCat
-                                          ? Icons.star_rounded
-                                          : null,
-                                      selected: focused,
-                                      dimSelected: selected && !focused,
-                                      onTap: () {
-                                        setState(() {
-                                          _catIndex = i;
-                                          _column = 0;
-                                          _sectionFocus = false;
-                                        });
-                                        if (movies) {
-                                          session.selectVodCategory(
-                                            cats[i].categoryId,
-                                          );
-                                        } else if (series) {
-                                          session.selectSeriesCategory(
-                                            cats[i].categoryId,
-                                          );
-                                        } else {
-                                          _selectCategoryKeepingChanPos(
-                                            cats[i].categoryId,
-                                          );
-                                        }
-                                      },
-                                    ),
+                          // Live: the categories fold away while the pad is
+                          // in the channels, so names and the grid get the
+                          // room; ← brings them back. Kept laid out at full
+                          // width so the list keeps its scroll position.
+                          ClipRect(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              widthFactor: _categoriesFolded ? 0 : 1,
+                              child: SizedBox(
+                                width: 250,
+                                child: ListView.builder(
+                                  controller: _catScroll,
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    8,
+                                    10,
+                                    24,
                                   ),
-                                );
-                              },
+                                  itemCount: cats.length + 1,
+                                  itemBuilder: (context, index) {
+                                    if (index == 0) {
+                                      final hiddenN = session.hiddenCountFor(
+                                        session.guideSection,
+                                      );
+                                      return SizedBox(
+                                        height: _listHeaderExtent,
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: Text(
+                                            movies
+                                                ? (session.vodError ??
+                                                      (hiddenN > 0
+                                                          ? 'MOVIES · $hiddenN hidden'
+                                                          : 'MOVIES'))
+                                                : series
+                                                ? (session.seriesError ??
+                                                      (hiddenN > 0
+                                                          ? 'TV SHOWS · $hiddenN hidden'
+                                                          : 'TV SHOWS'))
+                                                : (hiddenN > 0
+                                                      ? 'CATEGORIES · $hiddenN hidden'
+                                                      : 'CATEGORIES'),
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.outline,
+                                                  letterSpacing: 1.1,
+                                                ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    final i = index - 1;
+                                    // Show cursor even when focus is on the other column.
+                                    final selected = _catIndex == i;
+                                    final focused =
+                                        !_sectionFocus &&
+                                        _column == 0 &&
+                                        selected;
+                                    final isFavCat =
+                                        cats[i].categoryId ==
+                                        kFavoritesCategoryId;
+                                    final favN = movies
+                                        ? session.vodFavoriteCount
+                                        : series
+                                        ? session.seriesFavoriteCount
+                                        : session.favoriteCount;
+                                    return SizedBox(
+                                      height: _catRowExtent,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 4,
+                                        ),
+                                        child: _CategoryRow(
+                                          // The row draws its own star icon.
+                                          label: isFavCat
+                                              ? cats[i].categoryName
+                                                    .replaceFirst('★', '')
+                                                    .trim()
+                                              : cats[i].categoryName,
+                                          count: isFavCat && favN > 0
+                                              ? favN
+                                              : null,
+                                          icon: isFavCat
+                                              ? Icons.star_rounded
+                                              : null,
+                                          selected: focused,
+                                          dimSelected: selected && !focused,
+                                          onTap: () {
+                                            setState(() {
+                                              _catIndex = i;
+                                              _column = 0;
+                                              _sectionFocus = false;
+                                            });
+                                            if (movies) {
+                                              session.selectVodCategory(
+                                                cats[i].categoryId,
+                                              );
+                                            } else if (series) {
+                                              session.selectSeriesCategory(
+                                                cats[i].categoryId,
+                                              );
+                                            } else {
+                                              _selectCategoryKeepingChanPos(
+                                                cats[i].categoryId,
+                                              );
+                                            }
+                                          },
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
                             ),
                           ),
-                          VerticalDivider(
-                            width: 1,
-                            color: theme.colorScheme.outline.withValues(
-                              alpha: 0.3,
+                          if (!_categoriesFolded)
+                            VerticalDivider(
+                              width: 1,
+                              color: theme.colorScheme.outline.withValues(
+                                alpha: 0.3,
+                              ),
                             ),
-                          ),
                           Expanded(
                             child: movies
                                 ? _moviesPane(theme, catTitle, vods)

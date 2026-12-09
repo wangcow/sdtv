@@ -29,7 +29,13 @@ class SubtitleLanguage {
       all.firstWhere((l) => l.id == id, orElse: () => all.first);
 
   /// The language after this one, wrapping round.
-  SubtitleLanguage get next => all[(all.indexOf(this) + 1) % all.length];
+  SubtitleLanguage get next => step(1);
+
+  /// The language [delta] places on (negative: back), wrapping round.
+  SubtitleLanguage step(int delta) {
+    final n = all.length;
+    return all[((all.indexOf(this) + delta) % n + n) % n];
+  }
 }
 
 /// Live TV scaling (Settings → Player → Live TV picture).

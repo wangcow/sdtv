@@ -8,7 +8,7 @@ Couch navigation is the core product requirement. Every screen must work with a 
 
 Top chips: **LIVE** · **MOVIES** · **TV SHOWS**. From the first category, **↑** focuses the chips · **←/→** switch · **↓** or **A** back to the list. Movies use Xtream `get_vod_*`; TV Shows use `get_series_*` (M3U has neither catalog). Demo uses a mock list + public HLS.
 
-**LIVE** right pane is the **TV Guide** (channel names + program timeline). It replaces the old channel list / now·next miniguide. The guide shows now and later only. **↑↓** channels · **LB/RB** switch section (Live ⇄ Movies ⇄ TV Shows) · **←** returns to categories · **→** does nothing · **A** plays the live channel. **B** jumps to now when the timeline is ahead of now; **B** again (already at now) returns to categories. **G** also jumps the window to now.
+**LIVE** right pane is the **TV Guide** (channel names + program timeline). It replaces the old channel list / now·next miniguide. The guide shows now and later only. **↑↓** channels · **LB/RB** switch section (Live ⇄ Movies ⇄ TV Shows) · **←** returns to categories · **→** does nothing · **A** plays the live channel. The category list folds away while you are in the channels, so names and the timeline get the room; **←** brings it back. **B** jumps to now when the timeline is ahead of now; **B** again (already at now) returns to categories. **G** also jumps the window to now.
 
 Movies and TV Shows right panes are a **poster grid**. **←** on the first column of a row returns to categories · **↑↓** move by row · **→** stays in the row · **A** opens the **title landing page** (does not play) · **B** back to categories. A green check and a dimmed poster mean the movie (or every episode of the show) has been watched to the end. The poster under the cursor stays brighter. In-progress titles keep a resume bar and are not dimmed.
 
@@ -63,6 +63,10 @@ On the Deck, Steam can inject a key (Esc for B) alongside a pad press. sdtv igno
 - **Movies / TV Shows:** star only from the **title landing** — **Add to Favorites** / **Remove from Favorites** (or **Y** on that page). Y while a movie or episode is playing does nothing.
 - **★ Favorites** is pinned at the top of Live, Movies, and TV Shows category lists. A gold star on the poster marks a favorite; a green check and a dimmed poster mean watched.
 - Stars, resume positions, and watched movies, episodes, and shows are one local `UserLibrary` document per playlist/panel. Each spot and watched flag has a timestamp so a future paid Wangcow Continuity host can merge them across signed-in devices (phone, TV, Deck). That sync is not built yet. See [LIBRARY.md](LIBRARY.md).
+
+### Settings
+
+**☰ → Settings**: sections on the left (Playlist, Guide, Display, Player, About, Account), the selected section's rows on the right. **↑↓** move through every row, into the next section at the end of one · **LB/RB** jump to the previous / next section · **←→** change a row's value (shown on the right, e.g. *Off*, *English*) · **A** steps a value forward, or opens a row marked **›** · **B** back.
 
 ### Hidden categories
 

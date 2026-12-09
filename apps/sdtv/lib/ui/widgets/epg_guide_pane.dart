@@ -92,6 +92,7 @@ class EpgGuidePane extends StatelessWidget {
                   windowStart: windowStart,
                   programWidth: programWidth,
                 );
+                final numberWidth = epgNumberWidth(chans);
                 return Column(
                   children: [
                     SizedBox(
@@ -135,6 +136,7 @@ class EpgGuidePane extends StatelessWidget {
                                 final selected = i == ci;
                                 return _EpgRow(
                                   channel: ch,
+                                  numberWidth: numberWidth,
                                   selected: selected,
                                   gridFocused: gridFocused,
                                   layout: layout,
@@ -235,6 +237,7 @@ class _TimeAxis extends StatelessWidget {
 class _EpgRow extends StatelessWidget {
   const _EpgRow({
     required this.channel,
+    this.numberWidth = 44,
     required this.selected,
     required this.gridFocused,
     required this.layout,
@@ -251,6 +254,9 @@ class _EpgRow extends StatelessWidget {
   });
 
   final LiveChannel channel;
+
+  /// Width of the channel-number slot ([epgNumberWidth]).
+  final double numberWidth;
   final bool selected;
   final bool gridFocused;
   final EpgLayout layout;
@@ -307,9 +313,10 @@ class _EpgRow extends StatelessWidget {
             child: Row(
               children: [
                 if (channel.num > 0)
-                  // 4 digits fit; longer numbers shrink rather than wrap.
+                  // As wide as the category's longest number (up to 4
+                  // digits); longer numbers shrink rather than wrap.
                   SizedBox(
-                    width: 46,
+                    width: numberWidth,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -636,6 +643,19 @@ class _InfoPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Width of the channel-number slot for [channels]: room for the longest
+/// number, 1 to 4 digits, so a category of 1–2 digit numbers doesn't leave
+/// a gap before the logo.
+double epgNumberWidth(List<LiveChannel> channels) {
+  var digits = 1;
+  for (final c in channels) {
+    final d = '${c.num}'.length;
+    if (d > digits) digits = d;
+    if (digits >= 4) break;
+  }
+  return 8.0 + 9.0 * digits.clamp(1, 4);
 }
 
 /// Provider channel logo in a fixed tile, so names line up with or without
