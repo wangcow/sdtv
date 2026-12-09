@@ -1,6 +1,7 @@
 import 'dart:collection' show UnmodifiableSetView;
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:sdtv_core/sdtv_core.dart';
@@ -100,6 +101,37 @@ class SessionController extends ChangeNotifier {
     }
     if (!_pausedForSleep) return;
     _pausedForSleep = false;
+    _stallSince = null;
+    _lastStallPos = null;
+    _sawPlaybackClock = false;
+    await externalMpv.setPaused(true);
+    notifyListeners();
+  }
+
+  /// Last real display size, in physical pixels.
+  Size? _display;
+
+  /// The Deck's own screen (landscape, as Game Mode runs it).
+  static const deckScreen = Size(1280, 800);
+
+  /// The display changed size. A docked Deck whose TV went off without
+  /// putting it to sleep (no HDMI-CEC standby) moves the picture to its
+  /// own screen: pause, as for sleep, so the game doesn't keep playing on
+  /// the Deck. Docking (the picture grows) and desktop windows don't.
+  Future<void> onDisplayChanged(int width, int height) async {
+    final now = Size(width.toDouble(), height.toDouble());
+    final before = _display;
+    _display = now;
+    if (before == null || !isWatchingExternal) return;
+    final onDeck =
+        now == deckScreen || now == Size(deckScreen.height, deckScreen.width);
+    if (!onDeck || before.width * before.height <= now.width * now.height) {
+      return;
+    }
+    debugPrint(
+      'sdtv: display ${before.width.round()}x${before.height.round()}'
+      ' → Deck screen; pausing',
+    );
     _stallSince = null;
     _lastStallPos = null;
     _sawPlaybackClock = false;

@@ -105,6 +105,10 @@ Deck wakes, so nothing plays while the TV reconnects. Press **A** on Play
 to carry on: a live channel reconnects at the live point; a movie or
 episode continues where it paused.
 
+Some TVs don't send that standby, so the Deck stays awake and moves the
+picture to its own screen. sdtv pauses then too, and Play carries on the
+same way. Docking doesn't pause anything.
+
 ## Ratings (IMDb, Rotten Tomatoes, Metacritic)
 
 Movie and show pages can show IMDb, Rotten Tomatoes and Metacritic scores.

@@ -46,6 +46,7 @@ class _SdtvAppState extends State<SdtvApp> {
       return;
     }
     debugPrint('sdtv: metrics → ${w}x$h (refit mpv if watching)');
+    unawaited(widget.session.onDisplayChanged(w, h)); // TV off → pause
     unawaited(
       widget.session.externalMpv.notifyDisplayChanged(width: w, height: h),
     );

@@ -127,4 +127,26 @@ void main() {
     expect(mpv.commands.any((c) => c.contains('loadfile')), isFalse);
     session.dispose();
   });
+
+  test('TV off without sleep (picture back on the Deck) pauses', () async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await SettingsStore.open();
+    final mpv = _CommandMpv();
+    final session = SessionController(settings: settings, externalMpv: mpv);
+
+    await session.onDisplayChanged(1280, 800); // undocked at launch
+    await session.onDisplayChanged(1920, 1080); // docked: keeps playing
+    expect(mpv.commands, isEmpty);
+
+    await session.onDisplayChanged(1280, 800); // TV off, Deck screen on
+    expect(mpv.commands, [
+      ['set', 'pause', 'yes'],
+    ]);
+
+    // A desktop window made smaller doesn't pause.
+    await session.onDisplayChanged(1600, 900);
+    await session.onDisplayChanged(1200, 700);
+    expect(mpv.commands, hasLength(1));
+    session.dispose();
+  });
 }
