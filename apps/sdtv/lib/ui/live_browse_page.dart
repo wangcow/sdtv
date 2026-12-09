@@ -8,6 +8,7 @@ import 'package:sdtv_input/sdtv_input.dart';
 
 import '../build_info.dart';
 import '../services/saved_source.dart';
+import '../services/subtitle_prefs.dart';
 import '../state/session_controller.dart';
 import 'epg_grid.dart';
 import 'vod_grid.dart';
@@ -192,6 +193,21 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         subtitle: hidden == 0
             ? 'Reorder or hide Live, Movies and TV Shows categories'
             : 'Reorder or hide · $hidden hidden',
+      ),
+      MenuEntry(
+        'subtitles',
+        Icons.closed_caption_outlined,
+        'Subtitles',
+        section: 'Player',
+        subtitle: session.subtitleMode == SubtitleMode.off
+            ? 'Off · turn on per video from the watch menu'
+            : 'On · ${session.subtitleLanguage.label} when available',
+      ),
+      MenuEntry(
+        'subtitle_lang',
+        Icons.translate_rounded,
+        'Subtitle language',
+        subtitle: session.subtitleLanguage.label,
       ),
       MenuEntry(
         'about',
@@ -1880,6 +1896,10 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
           _manageSection = GuideSection.live;
           _manageIndex = 0;
         });
+      case 'subtitles':
+        await session.toggleSubtitleMode();
+      case 'subtitle_lang':
+        await session.nextSubtitleLanguage();
       case 'about':
         setState(() => _aboutOpen = true);
       case 'signout':

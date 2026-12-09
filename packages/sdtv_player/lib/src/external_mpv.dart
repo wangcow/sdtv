@@ -145,6 +145,11 @@ class ExternalMpvLauncher {
   /// Extra CLI flags (e.g. from env later).
   final List<String> extraArgs;
 
+  /// Extra mpv config lines (subtitle defaults from Settings), applied from
+  /// the next start. Kept in the included file: an option an older mpv lacks
+  /// only warns there, where on the command line it would stop playback.
+  String userConf = '';
+
   Process? _process;
 
   /// True only while finding binary / Process.start (not for the whole play).
@@ -1657,7 +1662,7 @@ class ExternalMpvLauncher {
       final confFile = File('${confDir.path}/input.conf');
       await confFile.writeAsString(mpvInputConf);
       final optsFile = File('${confDir.path}/sdtv.conf');
-      await optsFile.writeAsString(mpvCompatConf);
+      await optsFile.writeAsString('$mpvCompatConf$userConf');
 
       // Intentionally no "force OSC on pause" script: OSC seek on live
       // rewinds the demuxer cache (old segment / wrong program audio).

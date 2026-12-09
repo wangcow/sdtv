@@ -13,6 +13,7 @@ import 'package:sdtv/app.dart';
 import 'package:sdtv/services/screensaver_inhibitor.dart';
 import 'package:sdtv/services/settings_store.dart';
 import 'package:sdtv/state/session_controller.dart';
+import 'package:sdtv/services/subtitle_prefs.dart';
 import 'package:sdtv/ui/widgets/vod_poster_tile.dart';
 
 void main() {
@@ -610,11 +611,24 @@ void main() {
     for (final row in [
       'Switch playlist',
       'Manage categories',
+      'Subtitles',
+      'Subtitle language',
       'About sdtv',
       'Sign out',
     ]) {
       expect(find.text(row), findsOneWidget, reason: row);
     }
+
+    // Player → Subtitles: Off by default; A turns it on.
+    for (var i = 0; i < 2; i++) {
+      await press(const DirectionalFocusIntent(TraversalDirection.down));
+    }
+    expect(_focusedMenuRow(), 'Subtitles');
+    expect(session.subtitleMode, SubtitleMode.off);
+    await press(const SdtvConfirmIntent());
+    await tester.pump();
+    expect(session.subtitleMode, SubtitleMode.on);
+    expect(find.textContaining('On · English'), findsOneWidget);
 
     // Sign out: the first A only arms it.
     for (var i = 0; i < 3; i++) {

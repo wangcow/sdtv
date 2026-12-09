@@ -62,6 +62,18 @@ sdtv detects that case and shows an on-screen / snack hint to exit and reopen.
 
 Channels that are actually 720p will still look soft when the window correctly fills 1080p.
 
+### Blocky text or spinner on the TV
+
+Jagged edges with a dark outline round the guide's text mean Steam is
+stretching a small sdtv window up to the TV with a sharpening filter.
+sdtv draws its text smoothly; the stretch is Steam's.
+
+1. **STEAM** → sdtv → **Properties** → **General** → resolution: **Native**,
+   then quit sdtv and open it again while docked.
+2. While sdtv runs: **…** (Quick Access) → **Performance** → **Scaling
+   Filter**: **Linear**, not Sharp, Nearest or FSR. Turn off the per-game
+   profile there if it keeps coming back.
+
 ## Watching
 
 **A** on a channel, movie or episode opens it full screen in **mpv**, which

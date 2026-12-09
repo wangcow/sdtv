@@ -12,6 +12,7 @@ import '../services/open_external_url.dart';
 import '../services/saved_source.dart';
 import '../services/screensaver_inhibitor.dart';
 import '../services/settings_store.dart';
+import '../services/subtitle_prefs.dart';
 import 'hud_toast.dart';
 import 'watch_menu.dart';
 import '../services/vod_progress.dart';
@@ -43,6 +44,7 @@ class SessionController extends ChangeNotifier {
        _epgDisk = epgDisk ?? EpgDiskCache(),
        externalMpv = externalMpv ?? ExternalMpvLauncher(),
        _screensaver = screensaver ?? ScreenSaverInhibitor.platform() {
+    _applySubtitlePrefs();
     this.externalMpv.onPlaybackError = _showPlaybackErrorMenu;
     this.externalMpv.onToast = _showHudToast;
     _pauseSub = this.externalMpv.propertyChanges.listen((c) {
@@ -126,6 +128,32 @@ class SessionController extends ChangeNotifier {
 
   /// Watched movie / episode / completed-series keys for [prefsScope].
   final Set<String> _watchedKeys = {};
+
+  // —— Player settings ——
+
+  SubtitleMode get subtitleMode => _settings.subtitleMode;
+  SubtitleLanguage get subtitleLanguage => _settings.subtitleLanguage;
+
+  void _applySubtitlePrefs() {
+    externalMpv.userConf = mpvSubtitleConf(subtitleMode, subtitleLanguage);
+  }
+
+  /// Settings → Player: Off ↔ On. Takes effect from the next play.
+  Future<void> toggleSubtitleMode() async {
+    final next = subtitleMode == SubtitleMode.off
+        ? SubtitleMode.on
+        : SubtitleMode.off;
+    await _settings.setSubtitleMode(next);
+    _applySubtitlePrefs();
+    notifyListeners();
+  }
+
+  /// Settings → Player: step to the next subtitle language.
+  Future<void> nextSubtitleLanguage() async {
+    await _settings.setSubtitleLanguage(subtitleLanguage.next);
+    _applySubtitlePrefs();
+    notifyListeners();
+  }
 
   /// Real HTTP Xtream provider (not demo, not forced mock, not M3U).
   bool get isLiveProvider => !useDemo && !mockCatalog && !useM3u;

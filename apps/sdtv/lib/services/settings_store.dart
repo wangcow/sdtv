@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sdtv_core/sdtv_core.dart';
 
 import 'saved_source.dart';
+import 'subtitle_prefs.dart';
 
 /// Local-only Xtream credentials + prefs. Never phones home.
 class SettingsStore {
@@ -42,6 +43,8 @@ class SettingsStore {
   static const _kVodWatched = 'vod_watched.v1';
   /// JSON map: scope → { section: live|movies, vodCategoryId }.
   static const _kGuideLanding = 'guide_landing.v1';
+  static const _kSubtitleMode = 'player.subtitleMode';
+  static const _kSubtitleLang = 'player.subtitleLang';
 
   static String? _linuxDataHome() {
     final xdg = Platform.environment['XDG_DATA_HOME'];
@@ -78,6 +81,21 @@ class SettingsStore {
   }
 
   bool get hasSavedSession => _prefs.getBool(_kHasSession) ?? false;
+
+  /// Settings → Player → Subtitles. Off unless the viewer turns it on.
+  SubtitleMode get subtitleMode => SubtitleMode.values.firstWhere(
+    (m) => m.name == _prefs.getString(_kSubtitleMode),
+    orElse: () => SubtitleMode.off,
+  );
+
+  Future<void> setSubtitleMode(SubtitleMode mode) =>
+      _prefs.setString(_kSubtitleMode, mode.name);
+
+  SubtitleLanguage get subtitleLanguage =>
+      SubtitleLanguage.byId(_prefs.getString(_kSubtitleLang));
+
+  Future<void> setSubtitleLanguage(SubtitleLanguage lang) =>
+      _prefs.setString(_kSubtitleLang, lang.id);
 
   bool get useDemo => _prefs.getBool(_kUseDemo) ?? true;
 
