@@ -8,6 +8,7 @@ import 'package:sdtv_player/sdtv_player.dart';
 import '../services/mock_client_factory.dart';
 import '../services/artwork_cache.dart';
 import '../services/display_prefs.dart';
+import '../services/discover_cache.dart';
 import '../services/ratings_cache.dart';
 import 'home_rows.dart';
 import '../services/epg_disk_cache.dart';
@@ -46,8 +47,10 @@ class SessionController extends ChangeNotifier {
     SleepWatcher? sleep,
     RatingsCache? ratingsCache,
     RatingsClient Function(String omdbKey, String tmdbKey)? ratingsClient,
+    DiscoverCache? discoverCache,
   }) : _settings = settings,
        _ratingsCache = ratingsCache ?? RatingsCache(),
+       _discoverCache = discoverCache ?? DiscoverCache(),
        _ratingsClientFactory =
            ratingsClient ??
            ((omdb, tmdb) => RatingsClient(omdbKey: omdb, tmdbKey: tmdb)),
@@ -187,7 +190,14 @@ class SessionController extends ChangeNotifier {
   /// catalog, favorites or watch history change.
   List<HomeRow> get homeRows {
     final lib = _settings.library(prefsScope);
-    final inputs = (allVod, allSeries, allChannels, lib, _watchedKeys.length);
+    final inputs = (
+      allVod,
+      allSeries,
+      allChannels,
+      lib,
+      _watchedKeys.length,
+      _tmdbLists,
+    );
     if (inputs == _homeInputs) return _homeRows;
     _homeInputs = inputs;
     return _homeRows = buildHomeRows(
@@ -196,7 +206,76 @@ class SessionController extends ChangeNotifier {
       favoriteChannels: favoriteChannels,
       library: lib,
       watchedKeys: _watchedKeys,
+      discover: _tmdbLists.isEmpty
+          ? const []
+          : buildDiscoverRows(_tmdbLists, _catalogMatcher),
     );
+  }
+
+  // —— TMDB trending / popular (needs the user's TMDB key) ——
+
+  final DiscoverCache _discoverCache;
+
+  /// Replaced (never changed in place) so [homeRows] sees new lists.
+  Map<TmdbList, List<TmdbTitle>> _tmdbLists = const {};
+  Future<void>? _tmdbListsLoad;
+
+  /// Pages of 20 asked per list: more titles to find on the provider.
+  static const tmdbListPages = 3;
+
+  CatalogMatcher? _matcher;
+  Object? _matcherInputs;
+
+  /// Title index of the provider's catalog, rebuilt when it changes.
+  CatalogMatcher get _catalogMatcher {
+    final inputs = (allVod, allSeries);
+    if (inputs != _matcherInputs || _matcher == null) {
+      _matcherInputs = inputs;
+      _matcher = CatalogMatcher(movies: allVod, shows: allSeries);
+    }
+    return _matcher!;
+  }
+
+  /// Load TMDB's lists for Home: from the cache while fresh (12h), else
+  /// from TMDB. Without a TMDB key there are none. [force] skips the cache.
+  Future<void> refreshHomeLists({bool force = false}) => _tmdbListsLoad ??=
+      _loadTmdbLists(force).whenComplete(() => _tmdbListsLoad = null);
+
+  Future<void> _loadTmdbLists(bool force) async {
+    if (tmdbKey.isEmpty) {
+      if (_tmdbLists.isNotEmpty) {
+        _tmdbLists = const {};
+        notifyListeners();
+      }
+      return;
+    }
+    final out = <TmdbList, List<TmdbTitle>>{};
+    final stale = <TmdbList>[];
+    for (final list in TmdbList.values) {
+      final cached = force ? null : await _discoverCache.get(list);
+      if (cached != null) out[list] = cached.titles;
+      if (cached == null || !cached.fresh) stale.add(list);
+    }
+    if (stale.isNotEmpty) {
+      final client = _ratingsClientFactory(omdbKey, tmdbKey);
+      try {
+        for (final list in stale) {
+          final titles = <TmdbTitle>[];
+          for (var page = 1; page <= tmdbListPages; page++) {
+            titles.addAll(await client.tmdbList(list, page: page));
+          }
+          out[list] = titles;
+          await _discoverCache.put(list, titles);
+        }
+      } on RatingsException catch (e) {
+        // Keep what the cache had; Home shows the other rows.
+        debugPrint('sdtv: TMDB lists: ${e.problem.name}');
+      } finally {
+        client.close();
+      }
+    }
+    _tmdbLists = Map.unmodifiable(out);
+    notifyListeners();
   }
 
   /// Cold start on Home when it was open last time.
@@ -239,7 +318,11 @@ class SessionController extends ChangeNotifier {
     _ratingsClient = null;
     await _ratingsCache.forgetMisses();
     if (omdb != null) omdbKeyStatus = null;
-    if (tmdb != null) tmdbKeyStatus = null;
+    if (tmdb != null) {
+      tmdbKeyStatus = null;
+      await _discoverCache.clear();
+      unawaited(refreshHomeLists(force: true));
+    }
     notifyListeners();
     final client = _ratings;
     if (omdb != null && omdbKey.isNotEmpty && client != null) {
@@ -2672,6 +2755,7 @@ class SessionController extends ChangeNotifier {
     unawaited(_warmGuide());
     unawaited(loadVodCatalog());
     unawaited(loadSeriesCatalog());
+    unawaited(refreshHomeLists());
   }
 
   /// Fallback when no last-played: ★ Favorites if starred, else first visible.

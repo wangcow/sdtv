@@ -26,6 +26,7 @@ class SeriesItem {
     this.genre = '',
     this.releaseDate = '',
     this.lastModified = 0,
+    this.tmdbId = '',
   });
 
   final int seriesId;
@@ -42,6 +43,9 @@ class SeriesItem {
   /// Last change on the provider, e.g. a new episode (Xtream
   /// `last_modified`, Unix seconds); 0 unknown.
   final int lastModified;
+
+  /// TMDB id when the provider's list sends one (`tmdb` / `tmdb_id`).
+  final String tmdbId;
 
   String get favoriteKey => 's:$seriesId';
 
@@ -68,6 +72,7 @@ class SeriesItem {
       genre: '${json['genre'] ?? ''}',
       releaseDate: '${json['releaseDate'] ?? json['releasedate'] ?? ''}',
       lastModified: _asInt(json['last_modified']),
+      tmdbId: VodInfo.cleanTmdbId(json['tmdb'] ?? json['tmdb_id']),
     );
   }
 }

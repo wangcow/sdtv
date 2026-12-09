@@ -1,0 +1,107 @@
+import '../models/series.dart';
+import '../models/vod_item.dart';
+import 'tmdb_title.dart';
+
+/// Finds a TMDB title in the provider's catalog: by TMDB id when the
+/// provider sends one, else by cleaned-up title and year. Only titles the
+/// provider has come back.
+class CatalogMatcher {
+  CatalogMatcher({
+    required List<VodItem> movies,
+    required List<SeriesItem> shows,
+  }) {
+    for (final m in movies) {
+      if (m.tmdbId.isNotEmpty) _movieById.putIfAbsent(m.tmdbId, () => m);
+      _index(_moviesByTitle, normalizeTitle(m.name), (m, yearIn(m.name)));
+    }
+    for (final s in shows) {
+      if (s.tmdbId.isNotEmpty) _showById.putIfAbsent(s.tmdbId, () => s);
+      var y = yearIn(s.name);
+      if (y == 0) y = _leadingYear(s.releaseDate);
+      _index(_showsByTitle, normalizeTitle(s.name), (s, y));
+    }
+  }
+
+  final _movieById = <String, VodItem>{};
+  final _showById = <String, SeriesItem>{};
+  final _moviesByTitle = <String, List<(VodItem, int)>>{};
+  final _showsByTitle = <String, List<(SeriesItem, int)>>{};
+
+  static void _index<T>(
+    Map<String, List<(T, int)>> map,
+    String key,
+    (T, int) entry,
+  ) {
+    if (key.isEmpty) return;
+    (map[key] ??= []).add(entry);
+  }
+
+  VodItem? movie(TmdbTitle t) =>
+      _movieById[t.tmdbId] ?? _byTitle(_moviesByTitle, t);
+
+  SeriesItem? show(TmdbTitle t) =>
+      _showById[t.tmdbId] ?? _byTitle(_showsByTitle, t);
+
+  static T? _byTitle<T>(Map<String, List<(T, int)>> map, TmdbTitle t) {
+    final candidates = <(T, int)>[
+      ...?map[normalizeTitle(t.title)],
+      if (t.originalTitle.isNotEmpty && t.originalTitle != t.title)
+        ...?map[normalizeTitle(t.originalTitle)],
+    ];
+    if (candidates.isEmpty) return null;
+    if (t.year == 0) return candidates.first.$1;
+    // Same year (providers are sometimes one off) wins; a title with no
+    // year is next; one with another year is a different film (a remake).
+    for (final (item, y) in candidates) {
+      if (y != 0 && (y - t.year).abs() <= 1) return item;
+    }
+    for (final (item, y) in candidates) {
+      if (y == 0) return item;
+    }
+    return null;
+  }
+
+  static final _leadTag = RegExp(
+    r'^\s*(?:(?:[A-Z]{2,3}|4K|UHD|FHD|HD|SD|NF|AMZ|DSNP|MULTI)\s*[-:|]\s+'
+    r'|[\[|(][^\]|)]{1,12}[\]|)]\s*-?\s*)',
+  );
+  static final _tailTag = RegExp(
+    r'\s*\b(?:4k|uhd|fhd|hd|sd|hdr|multi[- ]?subs?|multi)\s*$',
+  );
+  static final _brackets = RegExp(r'[\[(][^\])]*[\])]');
+  static final _nonWord = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+  static final _yearParen = RegExp(r'[\[(]((?:19|20)\d{2})[\])]');
+
+  /// A title reduced to compare across sources: no language / quality
+  /// tags, no "(2022)", lower case, punctuation gone, no leading "the".
+  static String normalizeTitle(String raw) {
+    var s = raw;
+    for (var i = 0; i < 2; i++) {
+      s = s.replaceFirst(_leadTag, '');
+    }
+    s = s.toLowerCase().replaceAll(_brackets, ' ');
+    for (var i = 0; i < 3; i++) {
+      final next = s.replaceFirst(_tailTag, '');
+      if (next == s) break;
+      s = next;
+    }
+    s = s
+        .replaceAll('&', ' and ')
+        .replaceAll(RegExp("['’`]"), '')
+        .replaceAll(_nonWord, ' ')
+        .trim();
+    if (s.startsWith('the ')) s = s.substring(4);
+    return s.replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  /// "(2022)" or "[2022]" in a provider's name; 0 when there is none.
+  static int yearIn(String name) {
+    final all = _yearParen.allMatches(name).toList();
+    return all.isEmpty ? 0 : int.parse(all.last.group(1)!);
+  }
+
+  static int _leadingYear(String date) {
+    final m = RegExp(r'(19|20)\d{2}').firstMatch(date);
+    return m == null ? 0 : int.parse(m.group(0)!);
+  }
+}

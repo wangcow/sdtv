@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../discover/tmdb_title.dart';
+
 /// Critic and audience scores for one movie or show (from OMDb).
 class TitleRatings {
   const TitleRatings({
@@ -157,6 +159,22 @@ class RatingsClient {
     if (json == null) return null;
     final id = '${json['imdb_id'] ?? ''}';
     return id.startsWith('tt') ? id : null;
+  }
+
+  /// One page (20 titles) of a TMDB list; needs [tmdbKey].
+  Future<List<TmdbTitle>> tmdbList(TmdbList list, {int page = 1}) async {
+    if (tmdbKey.isEmpty) return const [];
+    final uri = tmdbBase
+        .resolve(list.path)
+        .replace(queryParameters: {'api_key': tmdbKey, 'page': '$page'});
+    final json = await _get(uri);
+    final results = json?['results'];
+    if (results is! List) return const [];
+    return [
+      for (final r in results)
+        if (r is Map<String, dynamic>)
+          TmdbTitle.fromTmdb(r, series: list.series),
+    ].where((t) => t.tmdbId.isNotEmpty && t.title.isNotEmpty).toList();
   }
 
   Future<TitleRatings?> _omdb(Map<String, String> query) async {

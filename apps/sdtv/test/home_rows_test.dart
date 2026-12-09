@@ -90,4 +90,25 @@ void main() {
     );
     expect(rows.single.items, hasLength(kHomeRowMax));
   });
+
+  test('TMDB rows: provider titles only, TMDB order, no repeats', () {
+    TmdbTitle t(String id, String title, {bool series = false}) =>
+        TmdbTitle(tmdbId: id, title: title, series: series);
+    final movies = [for (var i = 1; i <= 5; i++) _m(i)];
+    final shows = [_s(1), _s(2)];
+    final rows = buildDiscoverRows({
+      TmdbList.trendingMovies: [
+        t('a', 'Movie 3'),
+        t('b', 'Nope'),
+        t('c', 'Movie 1'),
+        t('d', 'Movie 2'),
+        t('e', 'Movie 3'),
+      ],
+      // Popular: Movie 1 is already trending, so only 2 left: too few.
+      TmdbList.popularMovies: [t('c', 'Movie 1'), t('f', 'Movie 4')],
+      TmdbList.trendingShows: [t('g', 'Show 1', series: true)],
+    }, CatalogMatcher(movies: movies, shows: shows));
+    expect([for (final r in rows) r.id], ['trending_movies']);
+    expect(_keys(rows.single), ['v:3', 'v:1', 'v:2']);
+  });
 }

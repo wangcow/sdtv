@@ -10,11 +10,13 @@ import 'package:sdtv_input/sdtv_input.dart';
 import 'package:sdtv_player/sdtv_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sdtv_core/sdtv_core.dart'
-    show LiveChannel, RatingsClient, TitleRatings;
+    show LiveChannel, RatingsClient, TitleRatings, TmdbList, TmdbTitle;
 import 'package:sdtv/app.dart';
 import 'package:sdtv/services/screensaver_inhibitor.dart';
+import 'package:sdtv/services/discover_cache.dart';
 import 'package:sdtv/services/ratings_cache.dart';
 import 'package:sdtv/services/settings_store.dart';
+import 'package:sdtv/state/home_rows.dart';
 import 'package:sdtv/state/session_controller.dart';
 import 'package:sdtv/services/display_prefs.dart';
 import 'package:sdtv/services/subtitle_prefs.dart';
@@ -574,6 +576,8 @@ void main() {
 
     await press(const SdtvPageUpIntent()); // Live → Home
     await _pumpUntil(tester, find.text('Recently added movies'));
+    // No TMDB key: no TMDB rows.
+    expect(find.text('Trending movies this week'), findsNothing);
     expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
     expect(find.text('New episodes & shows'), findsOneWidget);
 
@@ -592,6 +596,20 @@ void main() {
     await press(const SdtvBackIntent());
     expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
     expect(find.text('Recently added movies'), findsOneWidget);
+
+    // With a TMDB key, TMDB's trending movies the provider has, in TMDB's
+    // order (the one it lacks is left out).
+    await tester.runAsync(() => session.setRatingsKey(tmdb: 'k'));
+    await tester.runAsync(() => session.refreshHomeLists());
+    await tester.pump();
+    final trending = session.homeRows.firstWhere(
+      (r) => r.id == 'trending_movies',
+    );
+    expect(
+      [for (final i in trending.items) (i as HomeMovie).movie.name],
+      ['Laugh Track', 'Demo Feature', 'Another Title'],
+    );
+    expect(find.text('Trending movies this week'), findsOneWidget);
   });
 
   testWidgets('Manage categories: LB/RB tabs; hiding counts per section', (
@@ -1109,6 +1127,21 @@ class _FakeRatings extends RatingsClient {
   @override
   Future<String?> imdbIdFromTmdb(String tmdbId, {required bool series}) async =>
       'tt1234567';
+
+  /// TMDB "trending movies": the demo's three movies (one by a TMDB-style
+  /// title with a year) and one the demo provider doesn't have.
+  @override
+  Future<List<TmdbTitle>> tmdbList(TmdbList list, {int page = 1}) async {
+    if (list != TmdbList.trendingMovies || page != 1) return const [];
+    TmdbTitle t(String id, String title) =>
+        TmdbTitle(tmdbId: id, title: title, series: false);
+    return [
+      t('1', 'Not On This Panel'),
+      t('2', 'Laugh Track'),
+      t('3', 'Demo Feature'),
+      t('4', 'Another Title'),
+    ];
+  }
 }
 
 Future<SessionController> _pumpDemo(
@@ -1123,6 +1156,7 @@ Future<SessionController> _pumpDemo(
     screensaver: screensaver,
     ratingsCache: RatingsCache.memory(),
     ratingsClient: (omdb, tmdb) => _FakeRatings(omdb, tmdb),
+    discoverCache: DiscoverCache.memory(),
   );
   await tester.pumpWidget(SdtvApp(session: session));
   // Let bootstrap land on login before connectDemo, or a late bootstrap

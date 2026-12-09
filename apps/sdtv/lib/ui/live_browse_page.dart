@@ -269,8 +269,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
           session.tmdbKey,
           session.tmdbKeyStatus,
           off:
-              'Not set · free at themoviedb.org · finds the exact title '
-              'when your provider sends TMDB ids',
+              'Not set · free at themoviedb.org · trending and popular '
+              'rows on Home, and exact title matches',
         ),
       ),
       MenuEntry(
@@ -1089,6 +1089,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
 
   /// Home lists movies and shows, so it loads them (once) like their tabs.
   void _loadHomeCatalogs() {
+    // TMDB trending / popular: from the cache unless it is 12h old.
+    unawaited(session.refreshHomeLists());
     if (session.moviesAvailable && !session.vodCatalogReady) {
       _homeVodLoad ??= session.loadVodCatalog().whenComplete(
         () => _homeVodLoad = null,

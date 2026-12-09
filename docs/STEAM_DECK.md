@@ -106,14 +106,26 @@ They come from OMDb, which needs a free key of your own:
 1. Get one at <https://www.omdbapi.com/apikey.aspx> (free, 1,000 lookups a
    day). The key arrives by email; click the activation link in it.
 2. **☰ → Settings → Ratings → OMDb key**: type it with the Steam keyboard
-   (**STEAM + X**) or paste it, then **B**. The row says *OMDb key works*
-   once it checks out.
+   (**STEAM + X**) or paste it, then **Enter** or **B**. The row reads
+   *Set · ••••abcd · works* once it checks out.
 3. Optional: a free TMDB key (<https://www.themoviedb.org> → Settings → API,
    the *API Key*) in **TMDB key** finds the exact title when your provider
-   sends TMDB ids. Without it, sdtv matches on title and year.
+   sends TMDB ids (without it, sdtv matches on title and year), and adds
+   TMDB rows to Home (below).
 
 Scores are looked up when you open a title and kept for two weeks in
 `~/.cache/sdtv/ratings.json`. Clear a key to turn ratings off.
+
+### Trending and popular on Home
+
+With a TMDB key, Home also shows **Trending movies this week**, **Trending
+shows this week**, **Popular movies** and **Popular shows**, in TMDB's
+order, with only the titles your provider has. sdtv matches a TMDB title to
+the provider's by TMDB id when the provider sends one, else by title and
+year (language and quality tags such as `EN -` or `4K` ignored). A row needs
+at least 3 matches to show, and a popular title already in the trending row
+is not repeated. The lists (the top 60 of each) are kept in
+`~/.cache/sdtv/tmdb_lists.json` and fetched again after 12 hours.
 
 ## Connecting to your provider
 
@@ -218,5 +230,8 @@ the guide and the normal screensaver timer applies again.
 - Credentials stay on-device (local app data under `~/.local/share`).
 - No Wangcow cloud login is required for core playback.
 - With an OMDb key set, opening a title sends its IMDb id (or title and year)
-  to omdbapi.com, and with a TMDB key its TMDB id to themoviedb.org. Nothing
-  else about you or your provider is sent.
+  to omdbapi.com, and with a TMDB key its TMDB id to themoviedb.org. With a
+  TMDB key, Home also fetches TMDB's public trending / popular lists (the
+  key and a page number; nothing about your catalog). Matching to your
+  provider happens on the Deck. Nothing else about you or your provider is
+  sent.

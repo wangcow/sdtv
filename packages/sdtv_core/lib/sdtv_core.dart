@@ -11,6 +11,8 @@ export 'src/models/live_channel.dart';
 export 'src/models/user_info.dart';
 export 'src/models/vod_item.dart';
 export 'src/models/vod_info.dart';
+export 'src/discover/catalog_matcher.dart';
+export 'src/discover/tmdb_title.dart';
 export 'src/ratings/ratings_client.dart';
 export 'src/models/series.dart';
 export 'src/models/user_library.dart';

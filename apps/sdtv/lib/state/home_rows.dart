@@ -57,6 +57,7 @@ const kHomeRowMax = 20;
 /// - Continue watching: movies part-way through, shows with a next episode,
 ///   most recent first.
 /// - Favorite channels, in star order.
+/// - [discover]: TMDB trending / popular rows ([buildDiscoverRows]).
 /// - Recently added movies / shows: by the provider's `added` /
 ///   `last_modified`; skipped when the provider sends neither.
 /// - Favorite movies & shows, in star order.
@@ -68,6 +69,7 @@ List<HomeRow> buildHomeRows({
   required List<LiveChannel> favoriteChannels,
   required UserLibrary library,
   required Set<String> watchedKeys,
+  List<HomeRow> discover = const [],
 }) {
   final rows = <HomeRow>[];
   final movieByKey = {for (final m in movies) m.favoriteKey: m};
@@ -107,6 +109,9 @@ List<HomeRow> buildHomeRows({
     for (final c in favoriteChannels) HomeChannel(c),
   ]);
 
+  // —— TMDB trending / popular (only titles the provider has) ——
+  rows.addAll(discover);
+
   // —— Recently added ——
   final newMovies = movies.where((m) => m.added > 0).toList()
     ..sort((a, b) => b.added.compareTo(a.added));
@@ -138,4 +143,52 @@ List<HomeRow> buildHomeRows({
 void _add(List<HomeRow> rows, String id, String title, List<HomeItem> items) {
   if (items.isEmpty) return;
   rows.add(HomeRow(id, title, items.take(kHomeRowMax).toList()));
+}
+
+/// Fewest matches for a TMDB row to show (one or two titles isn't
+/// "trending", it's a coincidence).
+const kDiscoverRowMin = 3;
+
+const _discoverTitles = {
+  TmdbList.trendingMovies: 'Trending movies this week',
+  TmdbList.trendingShows: 'Trending shows this week',
+  TmdbList.popularMovies: 'Popular movies',
+  TmdbList.popularShows: 'Popular shows',
+};
+
+/// TMDB lists turned into Home rows of the provider's own titles, in TMDB's
+/// order. A popular title already in the trending row of its kind is left
+/// out of the popular one.
+List<HomeRow> buildDiscoverRows(
+  Map<TmdbList, List<TmdbTitle>> lists,
+  CatalogMatcher matcher,
+) {
+  final rows = <HomeRow>[];
+  final shown = <String>{};
+  for (final list in TmdbList.values) {
+    final titles = lists[list];
+    if (titles == null) continue;
+    final items = <HomeItem>[];
+    final inRow = <String>{};
+    for (final t in titles) {
+      final HomeItem? item = list.series
+          ? switch (matcher.show(t)) {
+              final SeriesItem s => HomeShow(s),
+              null => null,
+            }
+          : switch (matcher.movie(t)) {
+              final VodItem m => HomeMovie(m),
+              null => null,
+            };
+      if (item == null || shown.contains(item.key) || !inRow.add(item.key)) {
+        continue;
+      }
+      items.add(item);
+      if (items.length == kHomeRowMax) break;
+    }
+    if (items.length < kDiscoverRowMin) continue;
+    shown.addAll(inRow);
+    rows.add(HomeRow(list.id, _discoverTitles[list]!, items));
+  }
+  return rows;
 }

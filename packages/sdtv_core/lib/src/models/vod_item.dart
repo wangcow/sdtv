@@ -1,3 +1,5 @@
+import 'vod_info.dart';
+
 /// Xtream VOD (`get_vod_streams`) row.
 class VodItem {
   const VodItem({
@@ -11,6 +13,7 @@ class VodItem {
     this.durationSecs = 0,
     this.num = 0,
     this.added = 0,
+    this.tmdbId = '',
   });
 
   final int streamId;
@@ -26,6 +29,9 @@ class VodItem {
   /// When the provider added it (Xtream `added`, Unix seconds); 0 unknown.
   final int added;
 
+  /// TMDB id when the provider's list sends one (`tmdb` / `tmdb_id`).
+  final String tmdbId;
+
   String get favoriteKey => streamId != 0 ? 'v:$streamId' : 'vn:${name.trim().toLowerCase()}|$categoryId';
 
   factory VodItem.fromJson(Map<String, dynamic> json) {
@@ -40,6 +46,7 @@ class VodItem {
       durationSecs: _asInt(json['duration_secs'] ?? json['episode_run_time']),
       num: _asInt(json['num']),
       added: _asInt(json['added']),
+      tmdbId: VodInfo.cleanTmdbId(json['tmdb'] ?? json['tmdb_id']),
     );
   }
 
@@ -54,6 +61,7 @@ class VodItem {
         'duration_secs': durationSecs,
         'num': num,
         'added': added,
+        if (tmdbId.isNotEmpty) 'tmdb': tmdbId,
       };
 
   static String _ext(Object? raw) {
