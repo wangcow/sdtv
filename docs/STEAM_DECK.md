@@ -127,6 +127,13 @@ at least 3 matches to show, and a popular title already in the trending row
 is not repeated. The lists (the top 60 of each) are kept in
 `~/.cache/sdtv/tmdb_lists.json` and fetched again after 12 hours.
 
+**Because you watched X** rows (up to two) follow the trending rows: TMDB's
+recommendations for the movies and shows you watched most recently, again
+only the ones your provider has, minus the title itself and anything you've
+finished. sdtv finds the watched title on TMDB by the provider's TMDB id, or
+by searching its cleaned-up name and year; titles TMDB can't find are
+skipped (and asked again after 3 days). Recommendations are kept 3 days.
+
 ## Connecting to your provider
 
 **Connect to provider** asks for:
@@ -232,6 +239,8 @@ the guide and the normal screensaver timer applies again.
 - With an OMDb key set, opening a title sends its IMDb id (or title and year)
   to omdbapi.com, and with a TMDB key its TMDB id to themoviedb.org. With a
   TMDB key, Home also fetches TMDB's public trending / popular lists (the
-  key and a page number; nothing about your catalog). Matching to your
+  key and a page number; nothing about your catalog), and for "Because you
+  watched" the names of your two most recently watched titles (to find
+  them on TMDB) and their recommendations. Matching to your
   provider happens on the Deck. Nothing else about you or your provider is
   sent.

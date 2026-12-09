@@ -646,6 +646,38 @@ void main() {
     expect(find.text('Trending movies this week'), findsOneWidget);
   });
 
+  testWidgets('Home: Because you watched — TMDB recommendations you have', (
+    tester,
+  ) async {
+    await _useWideSurface(tester);
+    final session = await _pumpDemo(tester);
+    await _pumpUntil(tester, find.text('Sports'));
+    await tester.runAsync(() async {
+      await _lastSettings!.saveWatchProgress(
+        session.prefsScope,
+        progressKey: 'v:9002', // Another Title, 10 min in
+        positionSeconds: 600,
+      );
+      await session.loadVodCatalog();
+      await session.setRatingsKey(tmdb: 'k');
+      await session.refreshHomeLists();
+      await session.refreshBecauseRows();
+    });
+    await tester.pump();
+
+    final row = session.homeRows.firstWhere(
+      (r) => r.title == 'Because you watched Another Title',
+    );
+    // TMDB order; the watched title itself and the one the demo lacks out.
+    expect(
+      [for (final i in row.items) (i as HomeMovie).movie.name],
+      ['Night Shift (2021)', 'Laugh Track', 'Demo Feature'],
+    );
+    // Right after the trending row (it may repeat its titles).
+    final ids = [for (final r in session.homeRows) r.id];
+    expect(ids.indexOf('because:v:9002'), ids.indexOf('trending_movies') + 1);
+  });
+
   testWidgets('Manage categories: LB/RB tabs; hiding counts per section', (
     tester,
   ) async {
@@ -1164,6 +1196,42 @@ class _FakeRatings extends RatingsClient {
 
   /// TMDB "trending movies": the demo's three movies (one by a TMDB-style
   /// title with a year) and one the demo provider doesn't have.
+  /// TMDB search: finds the demo's "Another Title" (and a decoy).
+  @override
+  Future<List<TmdbTitle>> tmdbSearch(
+    String query, {
+    required bool series,
+    int year = 0,
+  }) async {
+    asked.add('search:$query');
+    if (series || query != 'Another Title') return const [];
+    return const [
+      TmdbTitle(tmdbId: '70', title: 'Another Title 2', series: false),
+      TmdbTitle(tmdbId: '77', title: 'Another Title', series: false),
+    ];
+  }
+
+  /// Recommendations for "Another Title": itself (left out), three the
+  /// demo has, and one it doesn't.
+  @override
+  Future<List<TmdbTitle>> tmdbRecommendations(
+    String tmdbId, {
+    required bool series,
+    int page = 1,
+  }) async {
+    asked.add('recs:$tmdbId:$page');
+    if (tmdbId != '77' || page != 1) return const [];
+    TmdbTitle t(String id, String title, [int year = 0]) =>
+        TmdbTitle(tmdbId: id, title: title, year: year, series: false);
+    return [
+      t('77', 'Another Title'),
+      t('5', 'Night Shift', 2021),
+      t('6', 'Elsewhere'),
+      t('2', 'Laugh Track'),
+      t('3', 'Demo Feature'),
+    ];
+  }
+
   @override
   Future<List<TmdbTitle>> tmdbList(TmdbList list, {int page = 1}) async {
     if (list != TmdbList.trendingMovies || page != 1) return const [];
@@ -1178,12 +1246,16 @@ class _FakeRatings extends RatingsClient {
   }
 }
 
+/// The store behind the last [_pumpDemo] session (to seed watch history).
+SettingsStore? _lastSettings;
+
 Future<SessionController> _pumpDemo(
   WidgetTester tester, {
   ExternalMpvLauncher? mpv,
   ScreenSaverInhibitor? screensaver,
 }) async {
   final settings = await SettingsStore.open();
+  _lastSettings = settings;
   final session = SessionController(
     settings: settings,
     externalMpv: mpv,

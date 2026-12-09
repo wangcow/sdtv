@@ -61,6 +61,43 @@ class CatalogMatcher {
     return null;
   }
 
+  /// The TMDB search hit that is [providerName]: same cleaned title
+  /// (or original title), and a year within one when both have one.
+  static TmdbTitle? bestSearchHit(
+    List<TmdbTitle> hits,
+    String providerName, {
+    int year = 0,
+  }) {
+    final want = normalizeTitle(providerName);
+    if (want.isEmpty) return null;
+    bool sameYear(TmdbTitle t) =>
+        year == 0 || t.year == 0 || (t.year - year).abs() <= 1;
+    for (final t in hits) {
+      final names = {normalizeTitle(t.title), normalizeTitle(t.originalTitle)};
+      if (names.contains(want) && sameYear(t)) return t;
+    }
+    return null;
+  }
+
+  /// The provider's name without tags or year, for a search box
+  /// ("EN - The Batman (2022) 4K" → "The Batman").
+  static String searchText(String providerName) {
+    var s = providerName;
+    for (var i = 0; i < 2; i++) {
+      s = s.replaceFirst(_leadTag, '');
+    }
+    s = s.replaceAll(_brackets, ' ');
+    for (var i = 0; i < 3; i++) {
+      final next = s.replaceFirst(
+        RegExp(_tailTag.pattern, caseSensitive: false),
+        '',
+      );
+      if (next == s) break;
+      s = next;
+    }
+    return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
+
   static final _leadTag = RegExp(
     r'^\s*(?:(?:[A-Z]{2,3}|4K|UHD|FHD|HD|SD|NF|AMZ|DSNP|MULTI)\s*[-:|]\s+'
     r'|[\[|(][^\]|)]{1,12}[\]|)]\s*-?\s*)',

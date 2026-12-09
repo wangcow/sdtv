@@ -55,9 +55,24 @@ class DiscoverCache {
     return _data = {};
   }
 
+  /// Recommendations change slowly; a title's TMDB id never does.
+  static const keepRecommendations = Duration(days: 3);
+  static const keepSeedId = Duration(days: 60);
+  static const keepSeedMiss = Duration(days: 3);
+
   /// The cached list and whether it is still fresh; null if never fetched.
-  Future<({List<TmdbTitle> titles, bool fresh})?> get(TmdbList list) async {
-    final entry = (await _load())[list.id];
+  Future<({List<TmdbTitle> titles, bool fresh})?> get(TmdbList list) =>
+      titles(list.id);
+
+  Future<void> put(TmdbList list, List<TmdbTitle> titles) =>
+      putTitles(list.id, titles);
+
+  /// Titles stored under [key] (a list, or `recs:movie:603`).
+  Future<({List<TmdbTitle> titles, bool fresh})?> titles(
+    String key, {
+    Duration keepFor = keep,
+  }) async {
+    final entry = (await _load())[key];
     if (entry is! Map) return null;
     final at = entry['at'];
     final items = entry['items'];
@@ -68,16 +83,39 @@ class DiscoverCache {
         for (final i in items)
           if (i is Map<String, dynamic>) TmdbTitle.fromJson(i),
       ],
-      fresh: !age.isNegative && age < keep,
+      fresh: !age.isNegative && age < keepFor,
     );
   }
 
-  Future<void> put(TmdbList list, List<TmdbTitle> titles) async {
+  Future<void> putTitles(String key, List<TmdbTitle> titles) => _put(key, {
+    'items': [for (final t in titles) t.toJson()],
+  });
+
+  /// The TMDB title found for a watched title ([key] e.g.
+  /// `seed:movie:batman|2022`): `(title: null)` when TMDB had none.
+  /// Null when never looked up or the answer is old.
+  Future<({TmdbTitle? title})?> seed(String key) async {
+    final entry = (await _load())[key];
+    if (entry is! Map || entry['at'] is! int) return null;
+    final t = entry['t'];
+    final age = _clock().difference(
+      DateTime.fromMillisecondsSinceEpoch(entry['at'] as int),
+    );
+    final keepFor = t is Map ? keepSeedId : keepSeedMiss;
+    if (age.isNegative || age >= keepFor) return null;
+    return (title: t is Map<String, dynamic> ? TmdbTitle.fromJson(t) : null);
+  }
+
+  Future<void> putSeed(String key, TmdbTitle? title) =>
+      _put(key, {'t': title?.toJson()});
+
+  Future<void> _put(String key, Map<String, Object?> value) async {
     final data = await _load();
-    data[list.id] = {
-      'at': _clock().millisecondsSinceEpoch,
-      'items': [for (final t in titles) t.toJson()],
-    };
+    final now = _clock().millisecondsSinceEpoch;
+    data[key] = {'at': now, ...value};
+    // Old recommendations / ids of titles not watched lately go.
+    final cutoff = now - keepSeedId.inMilliseconds;
+    data.removeWhere((_, v) => v is Map && v['at'] is int && v['at'] < cutoff);
     if (!_persist) return;
     try {
       final f = await _file();

@@ -162,22 +162,45 @@ const _discoverTitles = {
   TmdbList.popularShows: 'Popular shows',
 };
 
+/// "Because you watched [seed]": TMDB's recommendations for a title
+/// watched lately. [seedKey] is its own favorite key (left out of the row).
+class BecauseList {
+  const BecauseList({
+    required this.seed,
+    required this.seedKey,
+    required this.recommendations,
+  });
+
+  final TmdbTitle seed;
+  final String seedKey;
+  final List<TmdbTitle> recommendations;
+}
+
 /// TMDB lists turned into Home rows of the provider's own titles, in TMDB's
-/// order. A popular title already in the trending row of its kind is left
-/// out of the popular one.
+/// order: trending, then "Because you watched" ([because]), then popular.
+/// Popular leaves out what trending shows. "Because you watched" keeps its
+/// whole list (it's about that title) but leaves out the title itself and
+/// [watchedKeys] (finished titles).
 List<HomeRow> buildDiscoverRows(
   Map<TmdbList, List<TmdbTitle>> lists,
-  CatalogMatcher matcher,
-) {
+  CatalogMatcher matcher, {
+  List<BecauseList> because = const [],
+  Set<String> watchedKeys = const {},
+}) {
   final rows = <HomeRow>[];
   final shown = <String>{};
-  for (final list in TmdbList.values) {
-    final titles = lists[list];
-    if (titles == null) continue;
+  void addRow(
+    String id,
+    String title,
+    List<TmdbTitle> titles, {
+    required bool series,
+    Set<String> skip = const {},
+    bool personal = false,
+  }) {
     final items = <HomeItem>[];
     final inRow = <String>{};
     for (final t in titles) {
-      final HomeItem? item = list.series
+      final HomeItem? item = series
           ? switch (matcher.show(t)) {
               final SeriesItem s => HomeShow(s),
               null => null,
@@ -186,16 +209,40 @@ List<HomeRow> buildDiscoverRows(
               final VodItem m => HomeMovie(m),
               null => null,
             };
-      if (item == null || shown.contains(item.key) || !inRow.add(item.key)) {
+      if (item == null ||
+          (!personal && shown.contains(item.key)) ||
+          skip.contains(item.key) ||
+          !inRow.add(item.key)) {
         continue;
       }
       items.add(item);
       if (items.length == kHomeRowMax) break;
     }
-    if (items.length < kDiscoverRowMin) continue;
-    shown.addAll(inRow);
-    rows.add(HomeRow(list.id, _discoverTitles[list]!, items));
+    if (items.length < kDiscoverRowMin) return;
+    if (!personal) shown.addAll(inRow);
+    rows.add(HomeRow(id, title, items));
   }
+
+  void addList(TmdbList list) {
+    final titles = lists[list];
+    if (titles == null) return;
+    addRow(list.id, _discoverTitles[list]!, titles, series: list.series);
+  }
+
+  addList(TmdbList.trendingMovies);
+  addList(TmdbList.trendingShows);
+  for (final b in because) {
+    addRow(
+      'because:${b.seedKey}',
+      'Because you watched ${b.seed.title}',
+      b.recommendations,
+      series: b.seed.series,
+      skip: {b.seedKey, ...watchedKeys},
+      personal: true,
+    );
+  }
+  addList(TmdbList.popularMovies);
+  addList(TmdbList.popularShows);
   return rows;
 }
 

@@ -162,18 +162,49 @@ class RatingsClient {
   }
 
   /// One page (20 titles) of a TMDB list; needs [tmdbKey].
-  Future<List<TmdbTitle>> tmdbList(TmdbList list, {int page = 1}) async {
+  Future<List<TmdbTitle>> tmdbList(TmdbList list, {int page = 1}) =>
+      _tmdbResults(list.path, series: list.series, query: {'page': '$page'});
+
+  /// TMDB's "if you liked this" for a movie / show (one page of 20).
+  Future<List<TmdbTitle>> tmdbRecommendations(
+    String tmdbId, {
+    required bool series,
+    int page = 1,
+  }) => _tmdbResults(
+    '${series ? 'tv' : 'movie'}/$tmdbId/recommendations',
+    series: series,
+    query: {'page': '$page'},
+  );
+
+  /// TMDB titles for a search (first page), best match first.
+  Future<List<TmdbTitle>> tmdbSearch(
+    String query, {
+    required bool series,
+    int year = 0,
+  }) => _tmdbResults(
+    series ? 'search/tv' : 'search/movie',
+    series: series,
+    query: {
+      'query': query,
+      if (year > 0) (series ? 'first_air_date_year' : 'year'): '$year',
+    },
+  );
+
+  Future<List<TmdbTitle>> _tmdbResults(
+    String path, {
+    required bool series,
+    Map<String, String> query = const {},
+  }) async {
     if (tmdbKey.isEmpty) return const [];
     final uri = tmdbBase
-        .resolve(list.path)
-        .replace(queryParameters: {'api_key': tmdbKey, 'page': '$page'});
+        .resolve(path)
+        .replace(queryParameters: {'api_key': tmdbKey, ...query});
     final json = await _get(uri);
     final results = json?['results'];
     if (results is! List) return const [];
     return [
       for (final r in results)
-        if (r is Map<String, dynamic>)
-          TmdbTitle.fromTmdb(r, series: list.series),
+        if (r is Map<String, dynamic>) TmdbTitle.fromTmdb(r, series: series),
     ].where((t) => t.tmdbId.isNotEmpty && t.title.isNotEmpty).toList();
   }
 

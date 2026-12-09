@@ -144,4 +144,51 @@ void main() {
       ),
     );
   });
+
+  test('search text and the right search hit', () {
+    expect(
+      CatalogMatcher.searchText('EN - The Batman (2022) 4K'),
+      'The Batman',
+    );
+    expect(CatalogMatcher.searchText('Blade Runner 2049'), 'Blade Runner 2049');
+    final hits = [
+      _t('The Batman', year: 1989, id: '268'),
+      _t('The Batman', year: 2022, id: '414906'),
+    ];
+    expect(
+      CatalogMatcher.bestSearchHit(
+        hits,
+        'EN - The Batman (2022)',
+        year: 2022,
+      )?.tmdbId,
+      '414906',
+    );
+    expect(CatalogMatcher.bestSearchHit(hits, 'Batman Begins'), isNull);
+  });
+
+  test('recommendations and search ask the right TMDB paths', () async {
+    final asked = <Uri>[];
+    final client = RatingsClient(
+      omdbKey: '',
+      tmdbKey: 'k',
+      httpClient: MockClient((req) async {
+        asked.add(req.url);
+        return http.Response(
+          jsonEncode({
+            'results': [
+              {'id': 9, 'title': 'Heat', 'release_date': '1995-12-15'},
+            ],
+          }),
+          200,
+        );
+      }),
+    );
+    final recs = await client.tmdbRecommendations('949', series: false);
+    expect(recs.single.title, 'Heat');
+    await client.tmdbSearch('Severance', series: true, year: 2022);
+    expect(asked[0].path, '/3/movie/949/recommendations');
+    expect(asked[1].path, '/3/search/tv');
+    expect(asked[1].queryParameters['query'], 'Severance');
+    expect(asked[1].queryParameters['first_air_date_year'], '2022');
+  });
 }

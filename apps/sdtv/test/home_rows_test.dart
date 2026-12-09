@@ -112,4 +112,51 @@ void main() {
     expect([for (final r in rows) r.id], ['trending_movies']);
     expect(_keys(rows.single), ['v:3', 'v:1', 'v:2']);
   });
+
+  test('Because you watched: after trending, before popular', () {
+    TmdbTitle t(String id, String title) =>
+        TmdbTitle(tmdbId: id, title: title, series: false);
+    final movies = [for (var i = 1; i <= 6; i++) _m(i)];
+    final rows = buildDiscoverRows(
+      {
+        TmdbList.trendingMovies: [
+          t('1', 'Movie 1'),
+          t('2', 'Movie 2'),
+          t('3', 'Movie 3'),
+        ],
+        TmdbList.popularMovies: [
+          t('1', 'Movie 1'),
+          t('4', 'Movie 4'),
+          t('5', 'Movie 5'),
+          t('6', 'Movie 6'),
+        ],
+      },
+      CatalogMatcher(movies: movies, shows: const []),
+      because: [
+        BecauseList(
+          seed: t('9', 'Movie 6'),
+          seedKey: 'v:6',
+          recommendations: [
+            t('6', 'Movie 6'), // the seed itself
+            t('5', 'Movie 5'), // finished already
+            t('2', 'Movie 2'), // in trending: fine here
+            t('3', 'Movie 3'),
+            t('4', 'Movie 4'),
+          ],
+        ),
+      ],
+      watchedKeys: const {'v:5'},
+    );
+    expect(
+      [for (final r in rows) r.title],
+      [
+        'Trending movies this week',
+        'Because you watched Movie 6',
+        'Popular movies',
+      ],
+    );
+    expect(_keys(rows[1]), ['v:2', 'v:3', 'v:4']);
+    // Popular skips trending's Movie 1 only.
+    expect(_keys(rows[2]), ['v:4', 'v:5', 'v:6']);
+  });
 }

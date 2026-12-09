@@ -2667,6 +2667,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         _sectionFocus = false;
       }
     });
+    // Just watched something? "Because you watched" follows it.
+    if (toHome) unawaited(session.refreshBecauseRows());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _scrollToVodIndex(_chanIndex);
     });

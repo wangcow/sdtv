@@ -197,6 +197,7 @@ class SessionController extends ChangeNotifier {
       lib,
       _watchedKeys.length,
       _tmdbLists,
+      _becauseLists,
     );
     if (inputs == _homeInputs) return _homeRows;
     _homeInputs = inputs;
@@ -206,9 +207,14 @@ class SessionController extends ChangeNotifier {
       favoriteChannels: favoriteChannels,
       library: lib,
       watchedKeys: _watchedKeys,
-      discover: _tmdbLists.isEmpty
+      discover: _tmdbLists.isEmpty && _becauseLists.isEmpty
           ? const []
-          : buildDiscoverRows(_tmdbLists, _catalogMatcher),
+          : buildDiscoverRows(
+              _tmdbLists,
+              _catalogMatcher,
+              because: _becauseLists,
+              watchedKeys: _watchedKeys,
+            ),
     );
   }
 
@@ -218,6 +224,10 @@ class SessionController extends ChangeNotifier {
 
   /// Replaced (never changed in place) so [homeRows] sees new lists.
   Map<TmdbList, List<TmdbTitle>> _tmdbLists = const {};
+  List<BecauseList> _becauseLists = const [];
+
+  /// "Because you watched" rows: for this many titles watched lately.
+  static const becauseSeeds = 2;
   Future<void>? _tmdbListsLoad;
 
   /// Pages of 20 asked per list: more titles to find on the provider.
@@ -243,8 +253,9 @@ class SessionController extends ChangeNotifier {
 
   Future<void> _loadTmdbLists(bool force) async {
     if (tmdbKey.isEmpty) {
-      if (_tmdbLists.isNotEmpty) {
+      if (_tmdbLists.isNotEmpty || _becauseLists.isNotEmpty) {
         _tmdbLists = const {};
+        _becauseLists = const [];
         notifyListeners();
       }
       return;
@@ -275,6 +286,158 @@ class SessionController extends ChangeNotifier {
       }
     }
     _tmdbLists = Map.unmodifiable(out);
+    notifyListeners();
+    await refreshBecauseRows();
+  }
+
+  Future<void>? _becauseLoad;
+
+  /// Rebuild "Because you watched" (cheap when cached): after a catalog
+  /// loads, and when Home shows again after watching.
+  Future<void> refreshBecauseRows() =>
+      _becauseLoad ??= _loadBecauseLists().whenComplete(
+        () => _becauseLoad = null,
+      );
+
+  /// Movies and shows watched lately, newest first: (favorite key, title
+  /// as the provider names it, year, series, the item).
+  List<({String key, String name, int year, bool series, String tmdbId})>
+  _recentlyWatched() {
+    final lib = _settings.library(prefsScope);
+    final movieByKey = {for (final m in allVod) m.favoriteKey: m};
+    final showById = {for (final s in allSeries) '${s.seriesId}': s};
+    final at = <String, int>{};
+    void seen(String key, int ms) {
+      if (ms > (at[key] ?? -1)) at[key] = ms;
+    }
+
+    for (final e in lib.progressUpdatedAt.entries) {
+      if (UserLibrary.isVodFavoriteKey(e.key)) seen(e.key, e.value);
+    }
+    for (final e in lib.watchedAt.entries) {
+      if (UserLibrary.isVodFavoriteKey(e.key) ||
+          UserLibrary.isSeriesFavoriteKey(e.key)) {
+        seen(e.key, e.value);
+      }
+    }
+    for (final e in lib.seriesResumeUpdatedAt.entries) {
+      seen('s:${e.key}', e.value);
+    }
+    final keys = at.keys.toList()..sort((a, b) => at[b]!.compareTo(at[a]!));
+    final out =
+        <({String key, String name, int year, bool series, String tmdbId})>[];
+    for (final k in keys) {
+      final m = movieByKey[k];
+      if (m != null) {
+        out.add((
+          key: k,
+          name: m.name,
+          year: CatalogMatcher.yearIn(m.name),
+          series: false,
+          tmdbId: m.tmdbId,
+        ));
+        continue;
+      }
+      final show = UserLibrary.isSeriesFavoriteKey(k)
+          ? showById[k.substring(2)]
+          : null;
+      if (show != null) {
+        var y = CatalogMatcher.yearIn(show.name);
+        if (y == 0 && show.releaseDate.length >= 4) {
+          y = int.tryParse(show.releaseDate.substring(0, 4)) ?? 0;
+        }
+        out.add((
+          key: k,
+          name: show.name,
+          year: y,
+          series: true,
+          tmdbId: show.tmdbId,
+        ));
+      }
+    }
+    return out;
+  }
+
+  /// "Because you watched" for the last [becauseSeeds] titles TMDB knows:
+  /// the title found on TMDB (by the provider's TMDB id, else a search),
+  /// then its recommendations; all cached.
+  Future<void> _loadBecauseLists() async {
+    if (tmdbKey.isEmpty || (allVod.isEmpty && allSeries.isEmpty)) return;
+    final recent = _recentlyWatched();
+    if (recent.isEmpty) {
+      if (_becauseLists.isNotEmpty) {
+        _becauseLists = const [];
+        notifyListeners();
+      }
+      return;
+    }
+    final client = _ratingsClientFactory(omdbKey, tmdbKey);
+    final out = <BecauseList>[];
+    try {
+      for (final w in recent.take(becauseSeeds * 2)) {
+        if (out.length == becauseSeeds) break;
+        final type = w.series ? 'tv' : 'movie';
+        TmdbTitle? seed;
+        final seedKey = w.tmdbId.isNotEmpty
+            ? 'seed:$type:id:${w.tmdbId}'
+            : 'seed:$type:${CatalogMatcher.normalizeTitle(w.name)}|${w.year}';
+        final cachedSeed = await _discoverCache.seed(seedKey);
+        if (cachedSeed != null) {
+          seed = cachedSeed.title;
+        } else {
+          if (w.tmdbId.isNotEmpty) {
+            // The provider's id: search by name only for a display title.
+            final hits = await client.tmdbSearch(
+              CatalogMatcher.searchText(w.name),
+              series: w.series,
+              year: w.year,
+            );
+            seed =
+                hits.where((h) => h.tmdbId == w.tmdbId).firstOrNull ??
+                TmdbTitle(
+                  tmdbId: w.tmdbId,
+                  title: CatalogMatcher.searchText(w.name),
+                  year: w.year,
+                  series: w.series,
+                );
+          } else {
+            final hits = await client.tmdbSearch(
+              CatalogMatcher.searchText(w.name),
+              series: w.series,
+              year: w.year,
+            );
+            seed = CatalogMatcher.bestSearchHit(hits, w.name, year: w.year);
+          }
+          await _discoverCache.putSeed(seedKey, seed);
+        }
+        if (seed == null) continue;
+        final recsKey = 'recs:$type:${seed.tmdbId}';
+        final cachedRecs = await _discoverCache.titles(
+          recsKey,
+          keepFor: DiscoverCache.keepRecommendations,
+        );
+        var recs = cachedRecs?.titles;
+        if (cachedRecs == null || !cachedRecs.fresh) {
+          recs = [
+            for (var page = 1; page <= 2; page++)
+              ...await client.tmdbRecommendations(
+                seed.tmdbId,
+                series: w.series,
+                page: page,
+              ),
+          ];
+          await _discoverCache.putTitles(recsKey, recs);
+        }
+        out.add(
+          BecauseList(seed: seed, seedKey: w.key, recommendations: recs ?? []),
+        );
+      }
+    } on RatingsException catch (e) {
+      debugPrint('sdtv: TMDB recommendations: ${e.problem.name}');
+    } finally {
+      client.close();
+    }
+    _becauseLists = List.unmodifiable(out);
     notifyListeners();
   }
 
@@ -2921,6 +3084,7 @@ class SessionController extends ChangeNotifier {
       debugPrint('sdtv: VOD catalog failed: $e');
     }
     notifyListeners();
+    unawaited(refreshBecauseRows());
   }
 
   Future<void> loadSeriesCatalog() async {
@@ -2957,6 +3121,7 @@ class SessionController extends ChangeNotifier {
       debugPrint('sdtv: series catalog failed: $e');
     }
     notifyListeners();
+    unawaited(refreshBecauseRows());
   }
 
   Future<void> openSeriesDetail(SeriesItem item) async {
