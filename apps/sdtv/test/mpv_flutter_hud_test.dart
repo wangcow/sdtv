@@ -194,6 +194,60 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('bottom band is fully dark at the bottom edge, any text size', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await SettingsStore.open();
+    final session = SessionController(settings: settings);
+    final fake = _FakeOverlay();
+    await tester.binding.setSurfaceSize(const Size(1920, 1080));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    // Real fonts lay text out at fractional heights; a scaled test font does
+    // the same, which left the band's last pixel row mostly transparent.
+    for (final scale in [1.0, 1.07, 1.13, 1.21]) {
+      fake.bands.clear();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: sdtvDarkTheme,
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(1920, 1080),
+              textScaler: TextScaler.linear(scale),
+            ),
+            child: Scaffold(
+              body: MpvFlutterHud(
+                key: ValueKey(scale),
+                session: session,
+                overlay: fake,
+                capturePixelRatio: 1,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      for (var i = 0; i < 6 && fake.bands.length < 2; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 250)),
+        );
+        await tester.pump();
+      }
+      final bottom = fake.bands[ExternalMpvLauncher.bitmapOverlayIdBottom]!;
+      expect(bottom.y + bottom.h, 1080, reason: 'scale $scale');
+      // The gradient ends at 0xE6 alpha; the last row must reach it.
+      expect(
+        bottom.alphaAt(8, bottom.h - 1),
+        greaterThanOrEqualTo(0xE0),
+        reason: 'scale $scale',
+      );
+    }
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('pause menu replaces the chrome bands with one centered card', (
     tester,
   ) async {
