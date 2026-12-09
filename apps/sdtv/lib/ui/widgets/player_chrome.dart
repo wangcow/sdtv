@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:sdtv_player/sdtv_player.dart';
 
 /// Couch-first playback HUD.
@@ -153,68 +154,74 @@ class PlayerChrome extends StatelessWidget {
           stops: [0.0, 0.6, 1.0],
         ),
       ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(28, pad.top + 20, 28, 28),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (logo != null) ...[
-              Container(
-                width: logoIsPoster ? 44 : 76,
-                height: logoIsPoster ? 66 : 48,
-                padding: logoIsPoster
-                    ? EdgeInsets.zero
-                    : const EdgeInsets.all(4),
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(logoIsPoster ? 6 : 8),
+      child: WholePixelHeight(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(28, pad.top + 20, 28, 28),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (logo != null) ...[
+                Container(
+                  width: logoIsPoster ? 44 : 76,
+                  height: logoIsPoster ? 66 : 48,
+                  padding: logoIsPoster
+                      ? EdgeInsets.zero
+                      : const EdgeInsets.all(4),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(logoIsPoster ? 6 : 8),
+                  ),
+                  child: Image(
+                    image: logo!,
+                    fit: logoIsPoster ? BoxFit.cover : BoxFit.contain,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
                 ),
-                child: Image(
-                  image: logo!,
-                  fit: logoIsPoster ? BoxFit.cover : BoxFit.contain,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                const SizedBox(width: 14),
+              ],
+              if (favorite) ...[
+                Icon(
+                  Icons.star_rounded,
+                  color: Colors.amber.shade400,
+                  size: 28,
                 ),
-              ),
-              const SizedBox(width: 14),
-            ],
-            if (favorite) ...[
-              Icon(Icons.star_rounded, color: Colors.amber.shade400, size: 28),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  height: 1.15,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            for (final chip in infoChips) ...[
-              _InfoChip(label: chip),
-              const SizedBox(width: 8),
-            ],
-            _Badge(
-              label: liveMode ? 'LIVE' : playerState.name.toUpperCase(),
-              emphasized: liveMode,
-            ),
-            if (clock != null) ...[
-              const SizedBox(width: 16),
-              Text(
-                clock!,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    height: 1.15,
+                  ),
                 ),
               ),
+              const SizedBox(width: 12),
+              for (final chip in infoChips) ...[
+                _InfoChip(label: chip),
+                const SizedBox(width: 8),
+              ],
+              _Badge(
+                label: liveMode ? 'LIVE' : playerState.name.toUpperCase(),
+                emphasized: liveMode,
+              ),
+              if (clock != null) ...[
+                const SizedBox(width: 16),
+                Text(
+                  clock!,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -228,37 +235,39 @@ class PlayerChrome extends StatelessWidget {
           stops: [0.0, 0.35, 1.0],
         ),
       ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(28, 28, 28, pad.bottom + 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (canSeek && !liveMode) ...[
-              _ScrubberRow(
-                position: position,
-                duration: duration,
-                progress: progress,
-                focused: focus == PlayerChromeFocus.scrubber,
-                onScrub: onScrub,
-              ),
-              const SizedBox(height: 10),
-            ] else if (liveMode) ...[
-              _ProgrammePanel(programme: programme),
-              const SizedBox(height: 16),
-            ],
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < buttons.length; i++) ...[
-                  if (i > 0) SizedBox(width: _gapBefore(buttons[i])),
-                  _button(buttons[i]),
-                ],
+      child: WholePixelHeight(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(28, 28, 28, pad.bottom + 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (canSeek && !liveMode) ...[
+                _ScrubberRow(
+                  position: position,
+                  duration: duration,
+                  progress: progress,
+                  focused: focus == PlayerChromeFocus.scrubber,
+                  onScrub: onScrub,
+                ),
+                const SizedBox(height: 10),
+              ] else if (liveMode) ...[
+                _ProgrammePanel(programme: programme),
+                const SizedBox(height: 16),
               ],
-            ),
-            // No hint line: every button is labelled, and each extra row is
-            // pixels sent to mpv on every HUD update.
-          ],
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < buttons.length; i++) ...[
+                    if (i > 0) SizedBox(width: _gapBefore(buttons[i])),
+                    _button(buttons[i]),
+                  ],
+                ],
+              ),
+              // No hint line: every button is labelled, and each extra row is
+              // pixels sent to mpv on every HUD update.
+            ],
+          ),
         ),
       ),
     );
@@ -619,6 +628,39 @@ class _ChromeIconButton extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Rounds its child's height up to a whole pixel.
+///
+/// A band is captured into a bitmap of whole pixel rows. Text lays out at
+/// fractional heights (219.15 on a Deck), so the bitmap's last row was only
+/// partly covered by the band's scrim: a one-pixel line of video showed
+/// through at the screen's bottom edge. The scrim behind this box now covers
+/// every row.
+class WholePixelHeight extends SingleChildRenderObjectWidget {
+  const WholePixelHeight({super.key, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderWholePixelHeight();
+}
+
+class _RenderWholePixelHeight extends RenderShiftedBox {
+  _RenderWholePixelHeight() : super(null);
+
+  @override
+  void performLayout() {
+    final c = child;
+    if (c == null) {
+      size = constraints.smallest;
+      return;
+    }
+    c.layout(constraints, parentUsesSize: true);
+    (c.parentData! as BoxParentData).offset = Offset.zero;
+    size = constraints.constrain(
+      Size(c.size.width, (c.size.height - 1e-6).ceilToDouble()),
     );
   }
 }
