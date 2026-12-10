@@ -2078,17 +2078,31 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       return;
     }
 
-    if (hit.section == GuideSearchSection.movies) {
-      await _jumpSearchToMovies(hit);
-      return;
+    // Searched from Home: Home was drawn over the tab the result opens on,
+    // so A seemed to just close Search. Leave Home for the result. A title
+    // works like opening it from a Home row (B on its page comes back to
+    // Home); a category or channel stays on its tab.
+    final fromHome = _homeOpen;
+    if (fromHome) setState(() => _homeOpen = false);
+    void stayOffHome() {
+      if (fromHome && !_vodDetailOpen) unawaited(session.setHomeOpen(false));
     }
-    if (hit.section == GuideSearchSection.series) {
-      await _jumpSearchToSeries(hit);
+
+    if (hit.section == GuideSearchSection.movies ||
+        hit.section == GuideSearchSection.series) {
+      if (hit.section == GuideSearchSection.movies) {
+        await _jumpSearchToMovies(hit);
+      } else {
+        await _jumpSearchToSeries(hit);
+      }
+      if (fromHome && _vodDetailOpen) _detailFromHome = true;
+      stayOffHome();
       return;
     }
 
     final catId = hit.categoryId;
     if (catId == null || catId.isEmpty) return;
+    stayOffHome();
 
     await session.setGuideSection(GuideSection.live);
     if (!mounted) return;

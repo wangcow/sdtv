@@ -381,6 +381,44 @@ void main() {
     });
   }
 
+  for (final title in ['Demo Feature', 'Harbor Nights']) {
+    testWidgets('searched from Home, A on $title opens its page; B is Home', (
+      tester,
+    ) async {
+      await _useWideSurface(tester);
+      await _pumpDemo(tester);
+      await _pastActivateCooldown(tester);
+      _invoke(tester, find.byType(Scaffold).last, const SdtvPageUpIntent());
+      await _pumpFor(tester, const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
+
+      _invoke(tester, find.byType(Scaffold).last, const SdtvSearchIntent());
+      await _pumpUntil(tester, find.byType(TextField));
+      await tester.enterText(find.byType(TextField), title);
+      await _pumpFor(tester, const Duration(milliseconds: 600));
+
+      Future<void> press(LogicalKeyboardKey key) async {
+        await _pastActivateCooldown(tester);
+        await tester.sendKeyEvent(key);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await press(LogicalKeyboardKey.arrowDown); // into the results
+      await press(LogicalKeyboardKey.enter);
+      await _pumpFor(tester, const Duration(milliseconds: 600));
+
+      // The title page, not Home drawn over it.
+      expect(find.byKey(const ValueKey('home-pane')), findsNothing);
+      expect(find.text('Play Now'), findsWidgets);
+
+      await press(LogicalKeyboardKey.escape);
+      await _pumpFor(tester, const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('home-pane')), findsOneWidget);
+      await _pumpFor(tester, const Duration(seconds: 5));
+    });
+  }
+
   testWidgets('↑ on the first menu row wraps to Exit sdtv', (tester) async {
     await _useWideSurface(tester);
     await _pumpDemo(tester);
