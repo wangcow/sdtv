@@ -365,9 +365,9 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
   /// Their timing offset, in seconds (shown under CC while syncing).
   double _subDelay = 0;
 
-  static String _syncLabel(double d) => d.abs() < 0.005
-      ? '0.00 s'
-      : '${d > 0 ? '+' : '−'}${d.abs().toStringAsFixed(2)} s';
+  static String _syncLabel(double d) => d.abs() < 0.05
+      ? '0.0 s'
+      : '${d > 0 ? '+' : '−'}${d.abs().toStringAsFixed(1)} s';
   ChromeProgramme? _programme;
   ImageProvider? _logo;
 

@@ -27,9 +27,8 @@ class _Mpv extends ExternalMpvLauncher {
       props['current-tracks/sub/title'] = command[3];
     }
     if (command.length == 3 && command[1] == 'sid') props['sid'] = command[2];
-    if (command.first == 'add' && command[1] == 'sub-delay') {
-      props['sub-delay'] =
-          ((props['sub-delay'] as num?) ?? 0) + (command[2] as num);
+    if (command.first == 'set' && command[1] == 'sub-delay') {
+      props['sub-delay'] = command[2];
     }
     return true;
   }
@@ -143,13 +142,14 @@ void main() {
     expect(mpv.commands.first, ['set', 'sid', 2]);
   });
 
-  test('Sync − / + move the subtitles a quarter second', () async {
+  test('Sync − / + move the subtitles 0.1 s a press, no drift', () async {
     await session.watchShiftSubtitles(1);
     await session.watchShiftSubtitles(1);
-    expect(session.hudToast?.text, 'Subtitles 0.50 s later');
+    expect(session.hudToast?.text, 'Subtitles 0.2 s later');
     await session.watchShiftSubtitles(-1);
     await session.watchShiftSubtitles(-1);
     await session.watchShiftSubtitles(-1);
-    expect(session.hudToast?.text, 'Subtitles 0.25 s earlier');
+    expect(session.hudToast?.text, 'Subtitles 0.1 s earlier');
+    expect(mpv.props['sub-delay'], closeTo(-0.1, 1e-9));
   });
 }

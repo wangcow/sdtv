@@ -164,8 +164,8 @@ best match and turns it on. Files are kept in `~/.cache/sdtv/subs`, so
 watching again or resuming doesn't spend another download.
 
 Online subtitles are timed to a particular release, so they can be a little
-off. **Sync −** and **Sync +** either side of CC move them a quarter second
-per press. If they're badly off (another cut), ☰ → **Other subtitles**
+off. The small **−** and **+** either side of CC move them 0.1 s per
+press. If they're badly off (another cut), ☰ → **Other subtitles**
 tries the next file.
 
 ## Connecting to your provider

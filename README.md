@@ -227,8 +227,8 @@ key is yours, stored only on your device. Enter them in **Settings**.
 | **OpenSubtitles** | [opensubtitles.com](https://www.opensubtitles.com) → Profile → API consumers → New consumer | **CC** finds subtitles for movies and episodes that have none. Add your OpenSubtitles username and password too for more downloads a day |
 
 **About online subtitles:** they're timed to a particular release, so they
-can be slightly early or late. Use **Sync −** / **Sync +** next to **CC**
-(¼ second per press). If they're far off, it's probably a different cut:
+can be slightly early or late. Use the small **−** / **+** either side of
+**CC** (0.1 second per press). If they're far off, it's probably a different cut:
 **☰ → Other subtitles** tries the next one. Downloaded subtitles are kept,
 so resuming or rewatching doesn't use up your daily downloads.
 

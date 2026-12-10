@@ -124,7 +124,7 @@ class PlayerChrome extends StatelessWidget {
   final ChromeProgramme? programme;
   final String? subtitleLabel;
 
-  /// Online subtitles' timing offset ("+0.50 s"), shown under CC while
+  /// Online subtitles' timing offset ("+0.3 s"), shown under CC while
   /// Sync − / + is highlighted.
   final String? subtitleSync;
   final String? audioLabel;
@@ -766,13 +766,13 @@ extension on _ChromeIconButton {
   Widget _hugged(Widget circle) {
     final to = hug;
     if (to == null) return circle;
-    // CC's circle sits 22 px inside its slot; drawn 12 px in, the gap to
-    // it is about 10 px.
+    // CC's circle sits 22 px inside its slot; drawn 19 px in, the gap to
+    // it is about 3 px: the three read as one control (rewind · CC · ahead).
     return SizedBox(
       height: 48,
       width: 40,
       child: Transform.translate(
-        offset: Offset(to == Alignment.centerRight ? 12 : -12, 0),
+        offset: Offset(to == Alignment.centerRight ? 19 : -19, 0),
         child: Align(alignment: to, child: circle),
       ),
     );

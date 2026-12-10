@@ -556,7 +556,7 @@ class SessionController extends ChangeNotifier {
   static const onlineSubtitleTitle = 'OpenSubtitles';
 
   /// How far Sync − / Sync + move the subtitles, in seconds.
-  static const subtitleSyncStep = 0.25;
+  static const subtitleSyncStep = 0.1;
 
   String get openSubtitlesKey => _settings.openSubtitlesKey;
   String get openSubtitlesUser => _settings.openSubtitlesUser;
@@ -838,15 +838,17 @@ class SessionController extends ChangeNotifier {
   /// the new offset.
   Future<double> watchShiftSubtitles(int direction) async {
     if (!isWatchingExternal) return 0;
-    await externalMpv.sendCommand([
-      'add',
-      'sub-delay',
-      direction * subtitleSyncStep,
-    ]);
+    // Set, rounded to the step: adding 0.1 again and again drifts
+    // (0.30000000000000004).
+    final now = await watchSubtitleDelay();
+    final next =
+        ((now + direction * subtitleSyncStep) / subtitleSyncStep).round() *
+        subtitleSyncStep;
+    await externalMpv.sendCommand(['set', 'sub-delay', next]);
     final d = await watchSubtitleDelay();
-    final secs = d.abs().toStringAsFixed(2);
+    final secs = d.abs().toStringAsFixed(1);
     _showHudToast(
-      d.abs() < 0.01
+      d.abs() < 0.05
           ? 'Subtitles in sync with the file'
           : 'Subtitles $secs s ${d > 0 ? 'later' : 'earlier'}',
       durationMs: 1500,
