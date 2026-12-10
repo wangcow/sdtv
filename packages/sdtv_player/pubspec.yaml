@@ -1,6 +1,6 @@
 name: sdtv_player
 description: External mpv playback for sdtv.
-version: 0.2.0
+version: 0.3.0
 publish_to: none
 repository: https://github.com/wangcow/sdtv
 

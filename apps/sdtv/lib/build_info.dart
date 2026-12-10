@@ -6,7 +6,7 @@ class SdtvBuildInfo {
   SdtvBuildInfo._();
 
   /// From apps/sdtv/pubspec.yaml `version:` (major.minor.patch only here).
-  static const version = '0.2.0';
+  static const version = '0.3.0';
 
   /// Injected by [tool/package-deck.sh]; `local` when run via flutter run.
   static const build = String.fromEnvironment(
