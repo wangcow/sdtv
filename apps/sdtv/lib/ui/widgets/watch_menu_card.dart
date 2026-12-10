@@ -185,6 +185,8 @@ class _Row extends StatelessWidget {
     'subtitles' => Icons.closed_caption_outlined,
     'audio' => Icons.audiotrack_outlined,
     'mute' => Icons.volume_off_outlined,
+    'subOther' => Icons.subtitles_outlined,
+    'exit' => Icons.power_settings_new_rounded,
     _ => Icons.arrow_back_rounded,
   };
 

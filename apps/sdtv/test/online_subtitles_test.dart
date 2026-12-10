@@ -152,4 +152,18 @@ void main() {
     expect(session.hudToast?.text, 'Subtitles 0.1 s earlier');
     expect(mpv.props['sub-delay'], closeTo(-0.1, 1e-9));
   });
+
+  test('☰ while watching: Exit sdtv saves, stops mpv, then quits', () async {
+    var exited = false;
+    session.onExitApp = () async {
+      exited = true;
+      // The movie was left before the app quits.
+      expect(mpv.commands, anyElement(equals(['quit'])));
+    };
+    await session.watchOpenMenu();
+    // The last row is Exit sdtv.
+    await session.watchMenuMove(-1);
+    await session.watchMenuConfirm();
+    expect(exited, isTrue);
+  });
 }

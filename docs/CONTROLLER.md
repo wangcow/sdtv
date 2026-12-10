@@ -143,7 +143,7 @@ The Flutter HUD starts visible, then hides. **← / →** or **A** brings it bac
 | Subtitles | Movie / episode, HUD visible | **CC**: off → subtitles in your language (Settings → Player). If the file has none and an OpenSubtitles key is set, sdtv finds them online (a few seconds). On → next track, then off |
 | Subtitle timing | Online subtitles on | The small **−** and **+** either side of CC: **−** shows them 0.1 s earlier, **+** 0.1 s later, per press. The offset shows under CC while one is highlighted |
 | Other subtitles | Online subtitles on | ☰ → **Other subtitles** fetches the next-best file, if the first is off |
-| Subs / audio / mute | Any time | ☰ opens the text menu (pauses). B or ☰ closes it and keeps playing |
+| Subs / audio / mute / exit | Any time | ☰ opens the menu (pauses): subtitles, audio, mute, back to the guide, and **Exit sdtv** (saves your place, then quits). B or ☰ closes it and keeps playing |
 | Mute | Any time | X (unless X is the previous-channel button) |
 | Previous channel | Live | **Y** by default (Settings → Player → *Previous channel button*: Y, View or X). It flips between this channel and the one before; press again to flip back. It doesn't step through older ones: use Recent for those |
 | Recent channels | Live, HUD visible | *Always shown* (default): the strip sits above the buttons and ↑ goes into it. *Recent button*: Recent opens the strip. ← / → picks, A switches, ↓ or B goes back to the buttons |

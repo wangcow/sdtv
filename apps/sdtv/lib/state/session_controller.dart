@@ -1675,7 +1675,12 @@ class SessionController extends ChangeNotifier {
     'audio',
     'mute',
     'guide',
+    'exit',
   ];
+
+  /// Quits the whole app (the page's Exit). Set by the page; the watch
+  /// menu's Exit sdtv calls it after leaving playback.
+  Future<void> Function()? onExitApp;
 
   static const _stallMenuItems = <String>['retry', 'guide'];
 
@@ -1688,6 +1693,7 @@ class SessionController extends ChangeNotifier {
     'audio',
     'mute',
     'guide',
+    'exit',
   ];
 
   Timer? _vodProgressWatch;
@@ -1946,6 +1952,14 @@ class SessionController extends ChangeNotifier {
         await _paintWatchMenu();
       case 'guide':
         await watchQuit();
+      case 'exit':
+        // Save the place in a movie / episode and stop mpv, then quit.
+        try {
+          await watchQuit().timeout(const Duration(seconds: 2));
+        } catch (e) {
+          debugPrint('sdtv: quit before exit: $e');
+        }
+        await onExitApp?.call();
       default:
         break;
     }
@@ -1977,6 +1991,7 @@ class SessionController extends ChangeNotifier {
           WatchMenuRow('audio', 'Audio', value: aud, adjustable: true),
           WatchMenuRow('mute', 'Mute', value: muteLabel, adjustable: true),
           const WatchMenuRow('guide', 'Back to guide'),
+          const WatchMenuRow('exit', 'Exit sdtv'),
         ],
       ),
     );
@@ -2094,6 +2109,7 @@ class SessionController extends ChangeNotifier {
           WatchMenuRow('audio', 'Audio', value: aud),
           WatchMenuRow('mute', 'Mute', value: muteLabel),
           const WatchMenuRow('guide', 'Back to movies'),
+          const WatchMenuRow('exit', 'Exit sdtv'),
         ],
       ),
     );

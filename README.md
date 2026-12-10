@@ -197,7 +197,7 @@ keyboard works too.
 | **LB / RB** | **L1 / R1** | Switch tabs: Home · Live TV · Movies · TV Shows | Channel − / + (live) · back / forward 10 s (movies, shows) |
 | **Y** | **△** | Star (favorite) | Previous channel (live) |
 | **X** | **□** | Mark watched (on Home) | Mute |
-| **☰** (Menu / Start) | **Options** | Search · Settings · Exit | Subtitles, audio and mute menu (pauses) |
+| **☰** (Menu / Start) | **Options** | Search · Settings · Exit | Menu (pauses): subtitles, audio, mute, back to the guide, Exit sdtv |
 | **View** (⧉) | **Create** / **Share** | Menu, like ☰ | Menu, or previous channel if you choose it |
 
 - While watching, star a channel with the **Favourite** button on screen.

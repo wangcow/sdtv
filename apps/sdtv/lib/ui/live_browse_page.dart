@@ -408,6 +408,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
   @override
   void initState() {
     super.initState();
+    session.onExitApp = _exitApp; // ☰ → Exit sdtv while watching
     _homeOpen = session.homeWasOpen;
     if (_homeOpen) _sectionFocus = true;
     session.addListener(_onSession);
@@ -536,6 +537,7 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     _signOutTimer?.cancel();
     unawaited(_mpvKeys?.cancel());
     session.removeListener(_onSession);
+    if (session.onExitApp == _exitApp) session.onExitApp = null;
     _searchCtrl.removeListener(_onSearchQueryChanged);
     SdtvTextFocusRegistry.unregister(_searchFocus);
     SdtvTextFocusRegistry.unregister(_keyFocus);
