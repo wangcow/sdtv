@@ -117,32 +117,8 @@ void _joystickIsolateMain(SendPort mainPort) {
   final openFiles = <String, RandomAccessFile>{};
   final pumping = <String>{};
 
-  // Mirror of LinuxJoystickReader mapping — keep in sync.
-  GamepadEdge? mapButton(int number) {
-    switch (number) {
-      case 0:
-        return GamepadEdge.confirm;
-      case 1:
-        return GamepadEdge.back;
-      case 2:
-        return GamepadEdge.mute;
-      case 3:
-        return GamepadEdge.favorite;
-      case 4:
-        return GamepadEdge.pageUp;
-      case 5:
-        return GamepadEdge.pageDown;
-      case 6:
-      case 7:
-      case 8:
-      case 9:
-      case 10:
-      case 11:
-        return GamepadEdge.menu;
-      default:
-        return null;
-    }
-  }
+  // Button layout per device (PlayStation pads number theirs differently).
+  final layoutByDev = <String, GamepadLayout>{};
 
   const stickDz = 22000;
   const hatDz = 16000;
@@ -200,7 +176,10 @@ void _joystickIsolateMain(SendPort mainPort) {
       if (pressed) {
         if (buttonsDown.add(number) && !isInit) {
           clearHold();
-          final edge = mapButton(number);
+          final edge = LinuxJoystickReader.mapButton(
+            number,
+            layoutByDev[path] ?? GamepadLayout.xbox,
+          );
           if (edge != null) emit(edge);
         }
       } else {
@@ -224,7 +203,8 @@ void _joystickIsolateMain(SendPort mainPort) {
           setHeld(GamepadEdge.left, allowRepeat: isHat);
         } else if (sign > 0) {
           setHeld(GamepadEdge.right, allowRepeat: isHat);
-        } else if (heldDir == GamepadEdge.left || heldDir == GamepadEdge.right) {
+        } else if (heldDir == GamepadEdge.left ||
+            heldDir == GamepadEdge.right) {
           clearHold();
         }
       } else if (number == 1 || number == 7) {
@@ -244,6 +224,7 @@ void _joystickIsolateMain(SendPort mainPort) {
     final f = openFiles.remove(path);
     axisSignByDev.remove(path);
     buttonsDownByDev.remove(path);
+    layoutByDev.remove(path);
     try {
       await f?.close();
     } catch (_) {}
@@ -283,6 +264,9 @@ void _joystickIsolateMain(SendPort mainPort) {
       try {
         final f = await File(path).open(mode: FileMode.read);
         openFiles[path] = f;
+        layoutByDev[path] = LinuxJoystickReader.layoutOf(
+          LinuxJoystickReader.deviceIdOf(path),
+        );
         mainPort.send('open $path');
         // Fire-and-forget pump per device.
         unawaited(pumpOne(path));
@@ -298,9 +282,7 @@ void _joystickIsolateMain(SendPort mainPort) {
       }
     }
     final label = openFiles.keys.toList()..sort();
-    mainPort.send(
-      label.isEmpty ? 'paths (none)' : 'paths ${label.join(',')}',
-    );
+    mainPort.send(label.isEmpty ? 'paths (none)' : 'paths ${label.join(',')}');
   }
 
   cmd.listen((message) {

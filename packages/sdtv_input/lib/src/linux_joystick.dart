@@ -26,6 +26,9 @@ enum GamepadEdge {
   pageDown,
 }
 
+/// How a pad numbers its buttons (see [LinuxJoystickReader.mapButton]).
+enum GamepadLayout { xbox, playstation }
+
 /// Linux `struct js_event` reader (8-byte records from `/dev/input/jsN`).
 ///
 /// Uses async `dart:io` reads (IO thread pool) — **no [Isolate]**.
@@ -76,39 +79,51 @@ class LinuxJoystickReader {
 
   String? get openPath => _openPath;
   String? _openPath;
+  GamepadLayout _layout = GamepadLayout.xbox;
 
-  /// Linux joystick button indices vary by driver (xpad vs Steam Deck).
-  ///
-  /// Common xpad/XInput-ish: 0=A 1=B 2=X 3=Y 4=LB 5=RB 6=Select 7=Start
-  /// Deck/Steam often also use 6/7 for View/Options (☰), sometimes 8+ for guide.
-  /// Axis: 0=LX 1=LY 6=DpadX 7=DpadY
-  static GamepadEdge? mapButton(int number) {
-    switch (number) {
-      case 0: // A / South
-        return GamepadEdge.confirm;
-      case 1: // B / East
-        return GamepadEdge.back;
-      case 2: // X / West — mute in player
-        return GamepadEdge.mute;
-      case 3: // Y / North — favorite (Start/Select still open menu)
-        return GamepadEdge.favorite;
-      case 4: // LB
-        return GamepadEdge.pageUp;
-      case 5: // RB
-        return GamepadEdge.pageDown;
-      case 6: // Select / View (…) — its own edge (menu by default), NOT back
-        return GamepadEdge.view;
-      case 7: // Start / Options (☰)
-        return GamepadEdge.menu;
-      case 8: // Guide / mode on some stacks
-      case 9:
-      case 10:
-      case 11:
-        return GamepadEdge.menu;
-      default:
-        return null;
-    }
-  }
+  /// The pad's button layout, from its `vendor:product` id: Sony pads read
+  /// without Steam Input number their face buttons and triggers their own
+  /// way. Everything else (Xbox, the Deck, Steam's virtual pads, which
+  /// present any controller Xbox-style) uses the Xbox layout.
+  static GamepadLayout layoutOf(String? deviceId) =>
+      deviceId != null && deviceId.startsWith('$sonyVendorId:')
+      ? GamepadLayout.playstation
+      : GamepadLayout.xbox;
+
+  /// Sony's USB vendor id (DualShock 4, DualSense, DualSense Edge).
+  static const sonyVendorId = '054c';
+
+  /// Joystick button number → action. Axes: 0=LX 1=LY 6=DpadX 7=DpadY on
+  /// both layouts.
+  static GamepadEdge? mapButton(
+    int number, [
+    GamepadLayout layout = GamepadLayout.xbox,
+  ]) => switch (layout) {
+    GamepadLayout.xbox => switch (number) {
+      0 => GamepadEdge.confirm, // A
+      1 => GamepadEdge.back, // B
+      2 => GamepadEdge.mute, // X (left)
+      3 => GamepadEdge.favorite, // Y (top)
+      4 => GamepadEdge.pageUp, // LB
+      5 => GamepadEdge.pageDown, // RB
+      6 => GamepadEdge.view, // View: menu unless the page gives it a job
+      7 || 8 || 9 || 10 || 11 => GamepadEdge.menu, // ☰, guide, sticks
+      _ => null,
+    },
+    // hid-playstation / hid-sony: Triangle (top) is 2 and Square (left) is
+    // 3, the other way round from Xbox; L2 / R2 are buttons 6 / 7.
+    GamepadLayout.playstation => switch (number) {
+      0 => GamepadEdge.confirm, // ✕
+      1 => GamepadEdge.back, // ○
+      2 => GamepadEdge.favorite, // △ (where Xbox has Y)
+      3 => GamepadEdge.mute, // □ (where Xbox has X)
+      4 => GamepadEdge.pageUp, // L1
+      5 => GamepadEdge.pageDown, // R1
+      8 => GamepadEdge.view, // Create / Share
+      9 || 10 => GamepadEdge.menu, // Options, PS
+      _ => null, // L2 / R2 (6, 7), L3 / R3
+    },
+  };
 
   /// Enumerate `/dev/input/js*` (hotplug-safe; not limited to js0–js3).
   static List<String> listDevicePaths({int maxIndex = 15}) {
@@ -191,6 +206,7 @@ class LinuxJoystickReader {
         final f = await File(path).open(mode: FileMode.read);
         _file = f;
         _openPath = path;
+        _layout = layoutOf(deviceIdOf(path));
         _running = true;
         // Fire-and-forget pump; IO waits on the background thread pool.
         unawaited(_pump());
@@ -247,7 +263,7 @@ class LinuxJoystickReader {
           _heldDir = null;
           _repeatTimer?.cancel();
           _repeatTimer = null;
-          final edge = mapButton(number);
+          final edge = mapButton(number, _layout);
           if (edge != null) {
             debugPrint('sdtv_input: js button $number → $edge');
             _emit(edge);

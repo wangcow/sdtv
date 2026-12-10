@@ -13,6 +13,36 @@ void main() {
     expect(LinuxJoystickReader.mapButton(7), GamepadEdge.menu); // Start/Options
   });
 
+  test('PlayStation pad read directly: same jobs in the same places', () {
+    GamepadEdge? ps(int n) =>
+        LinuxJoystickReader.mapButton(n, GamepadLayout.playstation);
+    expect(ps(0), GamepadEdge.confirm); // ✕ = A
+    expect(ps(1), GamepadEdge.back); // ○ = B
+    expect(ps(2), GamepadEdge.favorite); // △ (top) = Y
+    expect(ps(3), GamepadEdge.mute); // □ (left) = X
+    expect(ps(4), GamepadEdge.pageUp); // L1
+    expect(ps(5), GamepadEdge.pageDown); // R1
+    expect(ps(6), isNull); // L2: not ☰
+    expect(ps(7), isNull); // R2
+    expect(ps(8), GamepadEdge.view); // Create
+    expect(ps(9), GamepadEdge.menu); // Options
+  });
+
+  test('Sony ids use the PlayStation layout; Steam and Xbox pads do not', () {
+    expect(
+      LinuxJoystickReader.layoutOf('054c:0ce6'), // DualSense
+      GamepadLayout.playstation,
+    );
+    expect(
+      LinuxJoystickReader.layoutOf('054c:09cc'), // DualShock 4
+      GamepadLayout.playstation,
+    );
+    // Steam's virtual pad is Xbox-style whatever controller is behind it.
+    expect(LinuxJoystickReader.layoutOf('28de:11ff'), GamepadLayout.xbox);
+    expect(LinuxJoystickReader.layoutOf('045e:0b13'), GamepadLayout.xbox);
+    expect(LinuxJoystickReader.layoutOf(null), GamepadLayout.xbox);
+  });
+
   test('listDevicePaths is sorted and only jsN names', () {
     final paths = LinuxJoystickReader.listDevicePaths();
     for (final p in paths) {

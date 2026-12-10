@@ -4,6 +4,20 @@
 
 Couch navigation is the core product requirement. Every screen must work with a **gamepad** and a **keyboard** (desktop users).
 
+This map names the **Steam Deck / Xbox** buttons. A **PlayStation** pad does the same thing with the button in the same place:
+
+| Steam Deck / Xbox | PlayStation |
+|-------------------|-------------|
+| A | ✕ |
+| B | ○ |
+| X | □ |
+| Y | △ |
+| LB / RB | L1 / R1 |
+| ☰ (Menu / Start) | Options |
+| View | Create (DualSense) / Share (DualShock 4) |
+
+Triggers and stick clicks are not used. In Steam's Game Mode every pad reaches sdtv through Steam Input as an Xbox-style pad. Read directly (desktop, no Steam), a Sony pad (USB vendor `054c`) uses its own button numbering, which sdtv maps to the table above.
+
 ## Home
 
 **HOME** is the first tab, before Live TV. **LB/RB** (or **←→** on the tabs) reach it from any tab, and sdtv opens on it when you left it there. Its rows, top to bottom, each left out when empty: **Continue watching** (movies part-way through, shows with a next episode; newest first) · **Favorite channels** · with a TMDB key, **Trending movies / shows this week**, **Because you watched …** and **Popular movies / shows** (only what your provider has; see STEAM_DECK.md → Ratings) · **Recently added movies** and **New episodes & shows** (the provider's `added` / `last_modified` dates; missing when the provider sends none) · **Your movies & shows** (★ favorites). Everything comes from sdtv and the provider, with no outside service.

@@ -110,7 +110,8 @@ allows. sdtv draws its controls on top and hides them after a few seconds.
 
 ## What you need
 
-- A **Steam Deck**, or a **Linux PC** (x86_64) with a controller or keyboard.
+- A **Steam Deck**, or a **Linux PC** (x86_64) with an Xbox or PlayStation
+  controller (or a keyboard).
 - **mpv**, the video player sdtv uses. It's free: on the Deck, install it
   from **Discover**; on a PC, from your app store or package manager.
 - An **IPTV subscription** that gives you either:
@@ -184,22 +185,29 @@ quickly and refreshes them in the background.
 
 ## Controls
 
-sdtv is made for a controller; a keyboard works too.
+sdtv is made for a controller: Steam Deck, Xbox and PlayStation pads all
+work, with the same button in the same place doing the same thing. A
+keyboard works too.
 
-| Button | Browsing | Watching |
-|--------|----------|----------|
-| **D-pad / left stick** | Move | Move along the on-screen buttons · **↑ / ↓** volume on live TV |
-| **A** | Open / play | Press the highlighted button (shows the controls if hidden) |
-| **B** | Back, one step at a time toward Home | Hide the controls, then back to the guide |
-| **LB / RB** | Switch tabs: Home · Live TV · Movies · TV Shows | Channel − / + (live) · back / forward 10 s (movies, shows) |
-| **Y** | Star (favorite) | Previous channel (live) |
-| **X** | Mark watched (on Home) | Mute |
-| **☰** (menu) | Search · Settings · Exit | Subtitles, audio and mute menu (pauses) |
+| Steam Deck / Xbox | PlayStation | Browsing | Watching |
+|-------------------|-------------|----------|----------|
+| **D-pad / left stick** | **D-pad / left stick** | Move | Move along the on-screen buttons · **↑ / ↓** volume on live TV |
+| **A** | **✕** | Open / play | Press the highlighted button (shows the controls if hidden) |
+| **B** | **○** | Back, one step at a time toward Home | Hide the controls, then back to the guide |
+| **LB / RB** | **L1 / R1** | Switch tabs: Home · Live TV · Movies · TV Shows | Channel − / + (live) · back / forward 10 s (movies, shows) |
+| **Y** | **△** | Star (favorite) | Previous channel (live) |
+| **X** | **□** | Mark watched (on Home) | Mute |
+| **☰** (Menu / Start) | **Options** | Search · Settings · Exit | Subtitles, audio and mute menu (pauses) |
+| **View** (⧉) | **Create** / **Share** | Menu, like ☰ | Menu, or previous channel if you choose it |
 
 - While watching, star a channel with the **Favourite** button on screen.
-  Y no longer stars during playback, because it was too easy to hit.
-- The previous-channel button can be **Y**, **View** or **X**
-  (Settings → Player).
+  Y / △ no longer stars during playback, because it was too easy to hit.
+- The previous-channel button can be **Y / △**, **View / Create** or
+  **X / □** (Settings → Player).
+- The triggers (LT / RT, L2 / R2) and stick clicks do nothing.
+- On the Steam Deck, any controller you pair (Xbox, DualSense, DualShock 4)
+  goes through Steam Input and works the same way. Set its Steam
+  controller template to **Gamepad**.
 - Keyboard: arrows, Enter (select), Esc (back), PageUp / PageDown
   (channel), Space (pause), L (previous channel), M (mute), Tab (menu).
 
@@ -235,7 +243,7 @@ Press **☰** → **Settings**. Use **LB / RB** to jump between sections.
 | **Playlist** | Add or switch provider accounts and playlists |
 | **Guide** | Hide and reorder categories (Live TV, Movies, TV Shows) |
 | **Display** | Interface size |
-| **Player** | Subtitles on / off by default, subtitle and audio language, Live TV picture (Sharp, or Smooth if live channels stutter), Recent channels (always shown, or behind a Recent button), Previous channel button (Y, View or X) |
+| **Player** | Subtitles on / off by default, subtitle and audio language, Live TV picture (Sharp, or Smooth if live channels stutter), Recent channels (always shown, or behind a Recent button), Previous channel button (Y / △, View / Create, or X / □) |
 | **Ratings** | OMDb and TMDB keys |
 | **Subtitles** | OpenSubtitles key and account |
 | **About** | Version |
