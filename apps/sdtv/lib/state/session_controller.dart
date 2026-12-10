@@ -828,16 +828,22 @@ class SessionController extends ChangeNotifier {
     return title == onlineSubtitleTitle;
   }
 
-  /// Sync − / Sync +: show the subtitles earlier (−) or later (+).
-  Future<void> watchShiftSubtitles(int direction) async {
-    if (!isWatchingExternal) return;
+  /// The subtitles' timing offset in seconds (+ later, − earlier).
+  Future<double> watchSubtitleDelay() async {
+    final raw = await externalMpv.getProperty('sub-delay');
+    return raw is num ? raw.toDouble() : 0.0;
+  }
+
+  /// Sync − / Sync +: show the subtitles earlier (−) or later (+). Returns
+  /// the new offset.
+  Future<double> watchShiftSubtitles(int direction) async {
+    if (!isWatchingExternal) return 0;
     await externalMpv.sendCommand([
       'add',
       'sub-delay',
       direction * subtitleSyncStep,
     ]);
-    final raw = await externalMpv.getProperty('sub-delay');
-    final d = raw is num ? raw.toDouble() : 0.0;
+    final d = await watchSubtitleDelay();
     final secs = d.abs().toStringAsFixed(2);
     _showHudToast(
       d.abs() < 0.01
@@ -845,6 +851,7 @@ class SessionController extends ChangeNotifier {
           : 'Subtitles $secs s ${d > 0 ? 'later' : 'earlier'}',
       durationMs: 1500,
     );
+    return d;
   }
 
   /// Settings → Ratings: save a key, then check it with one lookup.

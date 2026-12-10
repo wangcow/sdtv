@@ -86,6 +86,7 @@ class PlayerChrome extends StatelessWidget {
     this.logoIsPoster = false,
     this.programme,
     this.subtitleLabel,
+    this.subtitleSync,
     this.audioLabel,
     this.clock,
     this.infoChips = const [],
@@ -122,6 +123,10 @@ class PlayerChrome extends StatelessWidget {
   final bool logoIsPoster;
   final ChromeProgramme? programme;
   final String? subtitleLabel;
+
+  /// Online subtitles' timing offset ("+0.50 s"), shown under CC while
+  /// Sync − / + is highlighted.
+  final String? subtitleSync;
   final String? audioLabel;
 
   /// Wall clock for the top bar, e.g. `8:42 PM`.
@@ -322,8 +327,10 @@ class PlayerChrome extends StatelessWidget {
   /// With Sync − in front of CC, the group starts at Sync −.
   static double _gapBefore(PlayerChromeFocus f, PlayerChromeFocus prev) =>
       switch (f) {
+        // Sync − / + hug CC: one control, not three buttons.
         PlayerChromeFocus.subtitles when prev == PlayerChromeFocus.subEarlier =>
-          16,
+          0,
+        PlayerChromeFocus.subLater => 0,
         PlayerChromeFocus.subEarlier ||
         PlayerChromeFocus.subtitles ||
         PlayerChromeFocus.back => 36,
@@ -366,7 +373,11 @@ class PlayerChrome extends StatelessWidget {
         (subtitleLabel ?? 'Off') == 'Off'
             ? Icons.closed_caption_disabled_outlined
             : Icons.closed_caption_rounded,
-        'CC · ${subtitleLabel ?? 'Off'}',
+        (focus == PlayerChromeFocus.subEarlier ||
+                    focus == PlayerChromeFocus.subLater) &&
+                subtitleSync != null
+            ? 'Sync $subtitleSync'
+            : 'CC · ${subtitleLabel ?? 'Off'}',
         false,
       ),
       PlayerChromeFocus.audio => (
@@ -392,6 +403,12 @@ class PlayerChrome extends StatelessWidget {
       label: label,
       focused: focus == f,
       large: large,
+      // Sync − / + are small circles pressed up against CC.
+      hug: switch (f) {
+        PlayerChromeFocus.subEarlier => Alignment.centerRight,
+        PlayerChromeFocus.subLater => Alignment.centerLeft,
+        _ => null,
+      },
       onTap: onAction == null ? null : () => onAction!(f),
     );
   }
@@ -662,6 +679,7 @@ class _ChromeIconButton extends StatelessWidget {
     required this.label,
     required this.focused,
     this.large = false,
+    this.hug,
     this.onTap,
     this.animate = true,
   });
@@ -669,6 +687,9 @@ class _ChromeIconButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool focused;
+
+  /// Small and unlabelled, its circle pushed this way (toward CC).
+  final Alignment? hug;
   final bool large;
   final VoidCallback? onTap;
   final bool animate;
@@ -676,8 +697,9 @@ class _ChromeIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final size = large ? 64.0 : 48.0;
-    final iconSize = large ? 36.0 : 26.0;
+    final small = hug != null;
+    final size = large ? 64.0 : (small ? 32.0 : 48.0);
+    final iconSize = large ? 36.0 : (small ? 18.0 : 26.0);
     final bg = focused
         ? theme.colorScheme.primary
         : Colors.white.withValues(alpha: 0.12);
@@ -686,41 +708,45 @@ class _ChromeIconButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 92,
+        width: small ? 40 : 92,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AnimatedContainer(
-              duration: animate
-                  ? const Duration(milliseconds: 120)
-                  : Duration.zero,
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                color: bg,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: focused
-                      ? theme.colorScheme.primaryContainer
-                      : Colors.white24,
-                  width: focused ? 3 : 1.5,
-                ),
-                boxShadow: focused
-                    ? [
-                        BoxShadow(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.45,
+            _hugged(
+              AnimatedContainer(
+                duration: animate
+                    ? const Duration(milliseconds: 120)
+                    : Duration.zero,
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: bg,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: focused
+                        ? theme.colorScheme.primaryContainer
+                        : Colors.white24,
+                    width: focused ? 3 : 1.5,
+                  ),
+                  boxShadow: focused
+                      ? [
+                          BoxShadow(
+                            color: theme.colorScheme.primary.withValues(
+                              alpha: 0.45,
+                            ),
+                            blurRadius: 16,
                           ),
-                          blurRadius: 16,
-                        ),
-                      ]
-                    : null,
+                        ]
+                      : null,
+                ),
+                child: Icon(icon, color: fg, size: iconSize),
               ),
-              child: Icon(icon, color: fg, size: iconSize),
             ),
             const SizedBox(height: 6),
+            // Small buttons keep an empty label line, so their circle sits
+            // level with CC's in the row.
             Text(
-              label,
+              small ? ' ' : label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelMedium?.copyWith(
@@ -730,6 +756,24 @@ class _ChromeIconButton extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+extension on _ChromeIconButton {
+  /// A small circle in a full-height slot, pushed toward CC.
+  Widget _hugged(Widget circle) {
+    final to = hug;
+    if (to == null) return circle;
+    // CC's circle sits 22 px inside its slot; drawn 12 px in, the gap to
+    // it is about 10 px.
+    return SizedBox(
+      height: 48,
+      width: 40,
+      child: Transform.translate(
+        offset: Offset(to == Alignment.centerRight ? 12 : -12, 0),
+        child: Align(alignment: to, child: circle),
       ),
     );
   }

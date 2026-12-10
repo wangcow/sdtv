@@ -141,7 +141,7 @@ The Flutter HUD starts visible, then hides. **← / →** or **A** brings it bac
 | Focus Back | HUD visible | B |
 | Quit to guide | HUD hidden, or Back focused | B |
 | Subtitles | Movie / episode, HUD visible | **CC**: off → subtitles in your language (Settings → Player). If the file has none and an OpenSubtitles key is set, sdtv finds them online (a few seconds). On → next track, then off |
-| Subtitle timing | Online subtitles on | **Sync −** shows them ¼ s earlier, **Sync +** ¼ s later, per press |
+| Subtitle timing | Online subtitles on | The small **−** and **+** either side of CC: **−** shows them ¼ s earlier, **+** ¼ s later, per press. The offset shows under CC while one is highlighted |
 | Other subtitles | Online subtitles on | ☰ → **Other subtitles** fetches the next-best file, if the first is off |
 | Subs / audio / mute | Any time | ☰ opens the text menu (pauses). B or ☰ closes it and keeps playing |
 | Mute | Any time | X (unless X is the previous-channel button) |

@@ -361,6 +361,13 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
 
   /// The subtitles showing were fetched online: Sync − / + sit beside CC.
   bool _onlineSub = false;
+
+  /// Their timing offset, in seconds (shown under CC while syncing).
+  double _subDelay = 0;
+
+  static String _syncLabel(double d) => d.abs() < 0.005
+      ? '0.00 s'
+      : '${d > 0 ? '+' : '−'}${d.abs().toStringAsFixed(2)} s';
   ChromeProgramme? _programme;
   ImageProvider? _logo;
 
@@ -403,12 +410,16 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
     }
     final logo = await _loadArt();
     final onlineSub = _vod && await widget.session.watchOnlineSubtitleOn();
+    final subDelay = onlineSub
+        ? await widget.session.watchSubtitleDelay()
+        : 0.0;
     if (!mounted || gen != _infoGen) return;
     setState(() {
       _info = info;
       _programme = programme;
       _logo = logo;
       _onlineSub = onlineSub;
+      _subDelay = subDelay;
       if (!onlineSub &&
           (_focus == PlayerChromeFocus.subEarlier ||
               _focus == PlayerChromeFocus.subLater)) {
@@ -502,12 +513,16 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
             ? widget.session.watchCcPressed()
             : _overlay.cycleSubtitles();
         unawaited(cc.then((_) => _refreshInfo()));
-      case PlayerChromeFocus.subEarlier:
+      case PlayerChromeFocus.subEarlier || PlayerChromeFocus.subLater:
         _bumpHud();
-        unawaited(widget.session.watchShiftSubtitles(-1));
-      case PlayerChromeFocus.subLater:
-        _bumpHud();
-        unawaited(widget.session.watchShiftSubtitles(1));
+        final dir = f == PlayerChromeFocus.subEarlier ? -1 : 1;
+        unawaited(
+          widget.session.watchShiftSubtitles(dir).then((d) {
+            if (!mounted) return;
+            setState(() => _subDelay = d);
+            _scheduleCapture();
+          }),
+        );
       case PlayerChromeFocus.audio:
         _bumpHud();
         unawaited(_overlay.cycleAudio().then((_) => _refreshInfo()));
@@ -1141,6 +1156,7 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
       logoIsPoster: _vod,
       programme: _programme,
       subtitleLabel: _info.subtitles,
+      subtitleSync: _onlineSub ? _syncLabel(_subDelay) : null,
       audioLabel: _info.audio,
       infoChips: _info.chips,
       recent: _recentVisible
