@@ -576,9 +576,30 @@ class ExternalMpvLauncher {
   ///
   /// Returns false on transport failure or non-success error from mpv.
   Future<bool> sendCommand(List<Object?> command) async {
-    final res = await _ipc(command);
+    final res = await _ipc(ipcArgs(command));
     return res != null && res['error'] == 'success';
   }
+
+  /// mpv's `set` takes its value as text: `set sub-delay 0.3` (a JSON
+  /// number) is refused as "invalid parameter", `set sub-delay "0.3"`
+  /// works. Numbers and true / false become text for `set`; other commands
+  /// (`add`, `seek`, …) take numbers as they are.
+  @visibleForTesting
+  static List<Object?> ipcArgs(List<Object?> command) {
+    if (command.length < 3 || command.first != 'set') return command;
+    return [
+      for (var i = 0; i < command.length; i++)
+        i < 2 ? command[i] : _setValue(command[i]),
+    ];
+  }
+
+  static Object? _setValue(Object? v) => switch (v) {
+    final int n => '$n',
+    final double d => '${(d * 1000).round() / 1000}',
+    true => 'yes',
+    false => 'no',
+    _ => v,
+  };
 
   /// Named-argument IPC (`command` is a JSON object). Used when a positional
   /// command is rejected.
