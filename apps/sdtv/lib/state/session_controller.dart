@@ -11,7 +11,9 @@ import '../services/mock_client_factory.dart';
 import '../services/artwork_cache.dart';
 import '../services/display_prefs.dart';
 import '../services/catalog_disk_cache.dart';
+import '../build_info.dart';
 import '../services/channel_prefs.dart';
+import '../services/subtitle_file_cache.dart';
 import '../services/discover_cache.dart';
 import '../services/ratings_cache.dart';
 import 'home_rows.dart';
@@ -55,7 +57,19 @@ class SessionController extends ChangeNotifier {
     CatalogDiskCache? catalogDisk,
     Future<CatalogMatcher> Function(List<VodItem>, List<SeriesItem>)?
     matcherBuilder,
+    OpenSubtitlesClient Function(String key, String user, String password)?
+    subtitlesClient,
+    SubtitleFileCache? subtitleFiles,
   }) : _settings = settings,
+       _subsClientFactory =
+           subtitlesClient ??
+           ((key, user, password) => OpenSubtitlesClient(
+             apiKey: key,
+             username: user,
+             password: password,
+             userAgent: 'sdtv v${SdtvBuildInfo.version}',
+           )),
+       _subtitleFiles = subtitleFiles ?? SubtitleFileCache(),
        _catalogDisk = catalogDisk ?? CatalogDiskCache(),
        _buildMatcher =
            matcherBuilder ??
@@ -524,6 +538,313 @@ class SessionController extends ChangeNotifier {
   RatingsClient? get _ratings {
     if (omdbKey.isEmpty) return null;
     return _ratingsClient ??= _ratingsClientFactory(omdbKey, tmdbKey);
+  }
+
+  // —— Online subtitles (OpenSubtitles.com, the user's own key) ——
+
+  final OpenSubtitlesClient Function(String key, String user, String password)
+  _subsClientFactory;
+  final SubtitleFileCache _subtitleFiles;
+  OpenSubtitlesClient? _subsClient;
+  bool _subsBusy = false;
+
+  /// Result of checking the key / account just saved in Settings.
+  String? subtitlesKeyStatus;
+  String? subtitlesLoginStatus;
+
+  /// Title on the subtitle tracks sdtv adds (how the HUD tells them apart).
+  static const onlineSubtitleTitle = 'OpenSubtitles';
+
+  /// How far Sync − / Sync + move the subtitles, in seconds.
+  static const subtitleSyncStep = 0.25;
+
+  String get openSubtitlesKey => _settings.openSubtitlesKey;
+  String get openSubtitlesUser => _settings.openSubtitlesUser;
+  bool get hasOpenSubtitlesPassword =>
+      _settings.openSubtitlesPassword.isNotEmpty;
+
+  OpenSubtitlesClient? get _subs {
+    if (openSubtitlesKey.isEmpty) return null;
+    return _subsClient ??= _subsClientFactory(
+      openSubtitlesKey,
+      _settings.openSubtitlesUser,
+      _settings.openSubtitlesPassword,
+    );
+  }
+
+  /// Settings → Subtitles: save the key or account, then check it.
+  Future<void> setOpenSubtitles({
+    String? key,
+    String? user,
+    String? password,
+  }) async {
+    if (key != null) await _settings.setOpenSubtitlesKey(key);
+    if (user != null) await _settings.setOpenSubtitlesUser(user);
+    if (password != null) await _settings.setOpenSubtitlesPassword(password);
+    _subsClient?.close();
+    _subsClient = null;
+    if (key != null) subtitlesKeyStatus = null;
+    if (user != null || password != null) subtitlesLoginStatus = null;
+    notifyListeners();
+    final client = _subs;
+    if (client == null) return;
+    if (key != null) {
+      try {
+        // The Shawshank Redemption: always has English subtitles.
+        final hits = await client.search(
+          const SubtitleQuery(language: 'en', imdbId: 'tt0111161'),
+        );
+        subtitlesKeyStatus = hits.isEmpty ? 'no answer' : 'works';
+      } on SubtitlesException catch (e) {
+        subtitlesKeyStatus = _subsStatusText(e.problem);
+      }
+    }
+    if ((user != null || password != null) &&
+        openSubtitlesUser.isNotEmpty &&
+        hasOpenSubtitlesPassword) {
+      try {
+        await client.signIn();
+        subtitlesLoginStatus = 'signed in';
+      } on SubtitlesException catch (e) {
+        subtitlesLoginStatus = _subsStatusText(e.problem);
+      }
+    }
+    notifyListeners();
+  }
+
+  static String _subsStatusText(SubtitlesProblem p) => switch (p) {
+    SubtitlesProblem.badKey => 'refused · check the key',
+    SubtitlesProblem.badLogin => 'sign-in refused · check name / password',
+    SubtitlesProblem.limitReached => 'limit reached · try later',
+    SubtitlesProblem.unavailable => "couldn't check · offline?",
+  };
+
+  static String _subsProblemText(SubtitlesProblem p) => switch (p) {
+    SubtitlesProblem.badKey =>
+      'OpenSubtitles refused the key · check Settings → Subtitles',
+    SubtitlesProblem.badLogin =>
+      'OpenSubtitles sign-in failed · check Settings → Subtitles',
+    SubtitlesProblem.limitReached =>
+      "OpenSubtitles download limit reached · try later",
+    SubtitlesProblem.unavailable => "Couldn't reach OpenSubtitles",
+  };
+
+  /// OpenSubtitles language code(s) for the Settings language.
+  String get _osLanguage => switch (subtitleLanguage.id) {
+    'pt' => 'pt-br,pt-pt',
+    final id => id,
+  };
+
+  /// The playing movie or episode: a key for the file cache and what to
+  /// search for. Ids from the title page, the provider, or the ratings
+  /// lookup; the name when there are none.
+  Future<({String key, SubtitleQuery query})?> _subtitleTarget() async {
+    final ep = nowPlayingEpisode;
+    final show = nowPlayingSeries;
+    if (ep != null && show != null) {
+      final info = _seriesInfoCache[show.seriesId]?.info;
+      var imdb = info?.imdbId ?? '';
+      if (imdb.isEmpty && info != null) {
+        imdb = await _cachedImdb(info, series: true);
+      }
+      final tmdb = (info != null && info.tmdbId.isNotEmpty)
+          ? info.tmdbId
+          : show.tmdbId;
+      return (
+        key: 'ep:${show.seriesId}:${ep.season}:${ep.episodeNum}',
+        query: SubtitleQuery(
+          language: _osLanguage,
+          imdbId: imdb,
+          tmdbId: tmdb,
+          query: show.name,
+          season: ep.season,
+          episode: ep.episodeNum,
+        ),
+      );
+    }
+    final vod = nowPlayingVod;
+    if (vod == null) return null;
+    final info = vodDetailItem?.streamId == vod.streamId && vodDetail != null
+        ? vodDetail!
+        : VodInfo.fromVodItem(vod);
+    var imdb = info.imdbId;
+    if (imdb.isEmpty) imdb = await _cachedImdb(info, series: false);
+    return (
+      key: 'v:${vod.streamId}',
+      query: SubtitleQuery(
+        language: _osLanguage,
+        imdbId: imdb,
+        tmdbId: info.tmdbId.isNotEmpty ? info.tmdbId : vod.tmdbId,
+        query: info.bareTitle,
+        year: info.year,
+      ),
+    );
+  }
+
+  /// The IMDb id the ratings lookup found for [info], if it ran.
+  Future<String> _cachedImdb(VodInfo info, {required bool series}) async {
+    try {
+      final hit = await _ratingsCache.get(
+        RatingsCache.keyFor(info, series: series),
+      );
+      return hit?.ratings?.imdbId ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// Subtitle tracks mpv has for the playing file.
+  Future<List<({Object id, String lang, String title})>> _subTracks() async {
+    final raw = await externalMpv.getProperty('track-list');
+    if (raw is! List) return const [];
+    return [
+      for (final t in raw)
+        if (t is Map && '${t['type']}' == 'sub' && t['id'] != null)
+          (
+            id: t['id'] as Object,
+            lang: '${t['lang'] ?? ''}'.toLowerCase(),
+            title: '${t['title'] ?? ''}',
+          ),
+    ];
+  }
+
+  /// CC while watching: subtitles in your language in one press. Off → a
+  /// track in the Settings language (or an unlabelled one); with none and
+  /// an OpenSubtitles key, fetch one. On → the next track, as before.
+  Future<void> watchCcPressed() async {
+    if (!isWatchingExternal) return;
+    final sid = await externalMpv.getProperty('sid');
+    final off = sid == null || sid == false || sid == 'no';
+    if (!watchingVod || !off) {
+      await externalMpv.cycleSubtitleTrack();
+      notifyListeners();
+      return;
+    }
+    final tracks = await _subTracks();
+    final codes = subtitleLanguage.codes;
+    final mine =
+        tracks.where((t) => codes.contains(t.lang)).firstOrNull ??
+        tracks.where((t) => t.lang.isEmpty).firstOrNull;
+    if (mine != null) {
+      await externalMpv.sendCommand(['set', 'sid', mine.id]);
+      await externalMpv.sendCommand(['set', 'sub-visibility', 'yes']);
+      notifyListeners();
+      return;
+    }
+    if (openSubtitlesKey.isNotEmpty) {
+      await watchFindSubtitles();
+      return;
+    }
+    if (tracks.isEmpty) {
+      _showHudToast(
+        'No subtitles in this file · add an OpenSubtitles key in '
+        'Settings → Subtitles',
+        durationMs: 4500,
+      );
+      return;
+    }
+    await externalMpv.cycleSubtitleTrack();
+    notifyListeners();
+  }
+
+  /// Fetch subtitles for the playing movie or episode and turn them on.
+  /// A file kept from before is used first (no download spent);
+  /// [another]: a different file than the ones tried.
+  Future<void> watchFindSubtitles({bool another = false}) async {
+    if (!isWatchingExternal || !watchingVod || _subsBusy) return;
+    final client = _subs;
+    if (client == null) return;
+    _subsBusy = true;
+    final label = subtitleLanguage.label;
+    try {
+      final target = await _subtitleTarget();
+      if (target == null) return;
+      final lang = subtitleLanguage.id;
+      if (!another) {
+        final kept = await _subtitleFiles.latest(target.key, lang);
+        if (kept != null) {
+          await _addOnlineSubtitle(kept.path);
+          _showHudToast('Subtitles on · $label');
+          return;
+        }
+      }
+      _showHudToast('Finding $label subtitles…', durationMs: 6000);
+      final fpsRaw = await externalMpv.getProperty('container-fps');
+      final fps = fpsRaw is num ? fpsRaw.toDouble() : 0.0;
+      final hits = await client.search(target.query, fps: fps);
+      final tried = await _subtitleFiles.fileIds(target.key, lang);
+      final pick = hits.where((h) => !tried.contains(h.fileId)).firstOrNull;
+      if (pick == null) {
+        _showHudToast(
+          hits.isEmpty
+              ? 'No $label subtitles found online'
+              : 'No other $label subtitles online',
+          durationMs: 3500,
+        );
+        return;
+      }
+      final bytes = await client.download(pick.fileId);
+      final file = await _subtitleFiles.save(
+        target.key,
+        lang,
+        pick.fileId,
+        bytes,
+      );
+      if (!isWatchingExternal) return;
+      await _addOnlineSubtitle(file.path, replace: another);
+      _showHudToast('Subtitles on · $label');
+    } on SubtitlesException catch (e) {
+      debugPrint('sdtv: subtitles ${e.problem}');
+      _showHudToast(_subsProblemText(e.problem), durationMs: 4500);
+    } catch (e) {
+      debugPrint('sdtv: subtitles failed: ${e.runtimeType}');
+      _showHudToast("Couldn't load subtitles", durationMs: 3500);
+    } finally {
+      _subsBusy = false;
+    }
+  }
+
+  Future<void> _addOnlineSubtitle(String path, {bool replace = false}) async {
+    if (replace && await watchOnlineSubtitleOn()) {
+      await externalMpv.sendCommand(['sub-remove']);
+    }
+    await externalMpv.sendCommand([
+      'sub-add',
+      path,
+      'select',
+      onlineSubtitleTitle,
+      subtitleLanguage.codes.first,
+    ]);
+    await externalMpv.sendCommand(['set', 'sub-visibility', 'yes']);
+    await externalMpv.sendCommand(['set', 'sub-delay', 0]);
+    notifyListeners();
+  }
+
+  /// The subtitles showing are ones sdtv fetched (Sync − / + apply).
+  Future<bool> watchOnlineSubtitleOn() async {
+    final sid = await externalMpv.getProperty('sid');
+    if (sid == null || sid == false || sid == 'no') return false;
+    final title = await externalMpv.getProperty('current-tracks/sub/title');
+    return title == onlineSubtitleTitle;
+  }
+
+  /// Sync − / Sync +: show the subtitles earlier (−) or later (+).
+  Future<void> watchShiftSubtitles(int direction) async {
+    if (!isWatchingExternal) return;
+    await externalMpv.sendCommand([
+      'add',
+      'sub-delay',
+      direction * subtitleSyncStep,
+    ]);
+    final raw = await externalMpv.getProperty('sub-delay');
+    final d = raw is num ? raw.toDouble() : 0.0;
+    final secs = d.abs().toStringAsFixed(2);
+    _showHudToast(
+      d.abs() < 0.01
+          ? 'Subtitles in sync with the file'
+          : 'Subtitles $secs s ${d > 0 ? 'later' : 'earlier'}',
+      durationMs: 1500,
+    );
   }
 
   /// Settings → Ratings: save a key, then check it with one lookup.
@@ -1349,11 +1670,12 @@ class SessionController extends ChangeNotifier {
 
   static const _stallMenuItems = <String>['retry', 'guide'];
 
-  static const _vodMenuItems = <String>[
+  List<String> get _vodMenuItems => [
     'resume',
     'seekBack',
     'seekFwd',
     'subtitles',
+    if (openSubtitlesKey.isNotEmpty) 'subOther',
     'audio',
     'mute',
     'guide',
@@ -1601,8 +1923,12 @@ class SessionController extends ChangeNotifier {
         await externalMpv.seekBy(const Duration(seconds: 10));
         await _paintWatchMenu();
       case 'subtitles':
-        await externalMpv.cycleSubtitleTrack();
+        await watchCcPressed();
         await _paintWatchMenu();
+      case 'subOther':
+        // Close first: the menu hides the messages the search shows.
+        await watchCloseMenu(resume: true);
+        await watchFindSubtitles(another: true);
       case 'audio':
         await externalMpv.cycleAudioTrack();
         await _paintWatchMenu();
@@ -1750,6 +2076,12 @@ class SessionController extends ChangeNotifier {
           const WatchMenuRow('seekBack', '−10 seconds'),
           const WatchMenuRow('seekFwd', '+10 seconds'),
           WatchMenuRow('subtitles', 'Subtitles', value: sub),
+          if (openSubtitlesKey.isNotEmpty)
+            const WatchMenuRow(
+              'subOther',
+              'Other subtitles',
+              value: 'OpenSubtitles',
+            ),
           WatchMenuRow('audio', 'Audio', value: aud),
           WatchMenuRow('mute', 'Mute', value: muteLabel),
           const WatchMenuRow('guide', 'Back to movies'),

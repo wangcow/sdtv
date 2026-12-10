@@ -64,6 +64,9 @@ class SettingsStore {
   static const _kOmdbKey = 'ratings.omdbKey';
   static const _kHomeOpen = 'ui.homeOpen';
   static const _kTmdbKey = 'ratings.tmdbKey';
+  static const _kSubsKey = 'subs.openSubtitlesKey';
+  static const _kSubsUser = 'subs.openSubtitlesUser';
+  static const _kSubsPass = 'subs.openSubtitlesPassword';
 
   static String? _linuxDataHome() {
     final xdg = Platform.environment['XDG_DATA_HOME'];
@@ -202,6 +205,19 @@ class SettingsStore {
 
   Future<void> setTmdbKey(String key) =>
       _prefs.setString(_kTmdbKey, key.trim());
+
+  /// Settings → Subtitles: the user's own OpenSubtitles.com API key and
+  /// (optional) account. Empty key: online subtitles off.
+  String get openSubtitlesKey => _prefs.getString(_kSubsKey) ?? '';
+  String get openSubtitlesUser => _prefs.getString(_kSubsUser) ?? '';
+  String get openSubtitlesPassword => _prefs.getString(_kSubsPass) ?? '';
+
+  Future<void> setOpenSubtitlesKey(String v) =>
+      _prefs.setString(_kSubsKey, v.trim());
+  Future<void> setOpenSubtitlesUser(String v) =>
+      _prefs.setString(_kSubsUser, v.trim());
+  Future<void> setOpenSubtitlesPassword(String v) =>
+      _prefs.setString(_kSubsPass, v);
 
   bool get useDemo => _prefs.getBool(_kUseDemo) ?? true;
 

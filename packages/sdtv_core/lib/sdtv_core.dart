@@ -14,6 +14,7 @@ export 'src/models/vod_info.dart';
 export 'src/discover/catalog_matcher.dart';
 export 'src/discover/tmdb_title.dart';
 export 'src/ratings/ratings_client.dart';
+export 'src/subtitles/open_subtitles_client.dart';
 export 'src/models/series.dart';
 export 'src/models/user_library.dart';
 export 'src/xtream/xtream_client.dart';

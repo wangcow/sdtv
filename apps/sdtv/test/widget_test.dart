@@ -1244,6 +1244,23 @@ void main() {
     expect(session.tmdbKey, 'tmdb5678');
     expect(_focusedMenuRow(), 'TMDB key (optional)');
 
+    // Subtitles: the OpenSubtitles password is typed hidden and kept.
+    await press(const SdtvPageDownIntent());
+    expect(_focusedMenuRow(), 'OpenSubtitles key');
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    await press(const DirectionalFocusIntent(TraversalDirection.down));
+    expect(_focusedMenuRow(), 'OpenSubtitles password');
+    await press(const SdtvConfirmIntent());
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byType(TextField)).obscureText, true);
+    await tester.enterText(find.byType(TextField), 'hunter2');
+    await press(const SdtvBackIntent());
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pump();
+    expect(session.hasOpenSubtitlesPassword, isTrue);
+    expect(find.text('Set · ••••'), findsOneWidget);
+    expect(find.textContaining('hunter2'), findsNothing);
+
     await press(const SdtvPageDownIntent());
     expect(_focusedMenuRow(), 'About sdtv');
     // ← on a row with no value: back to the section list.

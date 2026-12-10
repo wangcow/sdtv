@@ -9,6 +9,7 @@ import 'package:sdtv/state/session_controller.dart';
 import 'package:sdtv/theme.dart';
 import 'package:sdtv/state/watch_menu.dart';
 import 'package:sdtv/ui/widgets/mpv_flutter_hud.dart';
+import 'package:sdtv/ui/widgets/player_chrome.dart';
 import 'package:sdtv/ui/widgets/watch_menu_card.dart';
 import 'package:sdtv_player/sdtv_player.dart';
 
@@ -415,10 +416,7 @@ void main() {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),
     );
-    expect(
-      mpv.commands.where((c) => c.contains('volume')),
-      isNotEmpty,
-    );
+    expect(mpv.commands.where((c) => c.contains('volume')), isNotEmpty);
     expect(mpv.commands.any((c) => c.contains('loadfile')), isFalse);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -441,6 +439,53 @@ void main() {
     expect(session.hudToast?.text, 'Volume +');
     expect(mpv.commands.any((c) => c.first == 'show-text'), isFalse);
     session.dispose();
+  });
+
+  testWidgets('online subtitles: Sync − and Sync + either side of CC', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final settings = await SettingsStore.open();
+    final mpv = _SubsMpv();
+    final session = SessionController(settings: settings, externalMpv: mpv);
+    session.watchingVod = true;
+    final key = GlobalKey<MpvFlutterHudState>();
+    await tester.binding.setSurfaceSize(const Size(1280, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: sdtvDarkTheme,
+        home: Scaffold(
+          body: MpvFlutterHud(
+            key: key,
+            session: session,
+            overlay: _FakeOverlay(),
+            capturePixelRatio: 1,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    List<PlayerChromeFocus> buttons() =>
+        tester.widget<PlayerChrome>(find.byType(PlayerChrome)).buttons;
+    expect(buttons(), isNot(contains(PlayerChromeFocus.subEarlier)));
+
+    // A on CC; the file's subtitle turns out to be a fetched one.
+    while (tester.widget<PlayerChrome>(find.byType(PlayerChrome)).focus !=
+        PlayerChromeFocus.subtitles) {
+      key.currentState!.horizontal(1);
+      await tester.pump();
+    }
+    mpv.online = true;
+    key.currentState!.confirm();
+    await _settle(tester, () => buttons().contains(PlayerChromeFocus.subLater));
+    final b = buttons();
+    final cc = b.indexOf(PlayerChromeFocus.subtitles);
+    expect(b[cc - 1], PlayerChromeFocus.subEarlier);
+    expect(b[cc + 1], PlayerChromeFocus.subLater);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 
   testWidgets('a toast shows with the controls hidden and leaves on expiry', (
@@ -549,6 +594,24 @@ void main() {
 }
 
 /// Records IPC commands instead of talking to mpv.
+/// Reports a fetched (online) subtitle track when [online].
+class _SubsMpv extends ExternalMpvLauncher {
+  bool online = false;
+
+  @override
+  bool get isRunning => true;
+
+  @override
+  Future<bool> sendCommand(List<Object?> command) async => true;
+
+  @override
+  Future<Object?> getProperty(String name) async => switch (name) {
+    'sid' => online ? 3 : 'no',
+    'current-tracks/sub/title' => online ? 'OpenSubtitles' : null,
+    _ => null,
+  };
+}
+
 class _CommandMpv extends ExternalMpvLauncher {
   final commands = <List<Object?>>[];
 

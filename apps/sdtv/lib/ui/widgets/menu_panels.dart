@@ -492,7 +492,6 @@ class _ValueChip extends StatelessWidget {
   }
 }
 
-
 class _Row extends StatelessWidget {
   const _Row({required this.entry, required this.focused, required this.onTap});
 
@@ -802,6 +801,8 @@ class ApiKeyEntryPage extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.onSubmit,
+    this.hint = 'Paste or type the key',
+    this.obscure = false,
   });
 
   final String title;
@@ -809,6 +810,10 @@ class ApiKeyEntryPage extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final VoidCallback onSubmit;
+  final String hint;
+
+  /// Dots instead of the text (passwords).
+  final bool obscure;
 
   @override
   Widget build(BuildContext context) {
@@ -845,11 +850,12 @@ class ApiKeyEntryPage extends StatelessWidget {
                   autofocus: true,
                   autocorrect: false,
                   enableSuggestions: false,
+                  obscureText: obscure,
                   style: theme.textTheme.titleMedium?.copyWith(
                     fontFamily: 'monospace',
                   ),
                   decoration: InputDecoration(
-                    hintText: 'Paste or type the key',
+                    hintText: hint,
                     filled: true,
                     fillColor: scheme.surfaceContainerHighest,
                     border: OutlineInputBorder(

@@ -349,13 +349,18 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
       PlayerChromeFocus.playPause,
       if (seek) PlayerChromeFocus.seekFwd,
       if (widget.session.nextEpisode != null) PlayerChromeFocus.nextEpisode,
+      if (_onlineSub) PlayerChromeFocus.subEarlier,
       PlayerChromeFocus.subtitles,
+      if (_onlineSub) PlayerChromeFocus.subLater,
       PlayerChromeFocus.audio,
       PlayerChromeFocus.back,
     ];
   }
 
   HudStreamInfo _info = const HudStreamInfo();
+
+  /// The subtitles showing were fetched online: Sync − / + sit beside CC.
+  bool _onlineSub = false;
   ChromeProgramme? _programme;
   ImageProvider? _logo;
 
@@ -397,11 +402,18 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
       }
     }
     final logo = await _loadArt();
+    final onlineSub = _vod && await widget.session.watchOnlineSubtitleOn();
     if (!mounted || gen != _infoGen) return;
     setState(() {
       _info = info;
       _programme = programme;
       _logo = logo;
+      _onlineSub = onlineSub;
+      if (!onlineSub &&
+          (_focus == PlayerChromeFocus.subEarlier ||
+              _focus == PlayerChromeFocus.subLater)) {
+        _focus = PlayerChromeFocus.subtitles;
+      }
     });
     _scheduleCapture();
   }
@@ -484,7 +496,18 @@ class MpvFlutterHudState extends State<MpvFlutterHud> {
         );
       case PlayerChromeFocus.subtitles:
         _bumpHud();
-        unawaited(_overlay.cycleSubtitles().then((_) => _refreshInfo()));
+        // Movies / episodes: one press finds subtitles in your language
+        // (online if the file has none). Live: next track, as before.
+        final cc = _vod
+            ? widget.session.watchCcPressed()
+            : _overlay.cycleSubtitles();
+        unawaited(cc.then((_) => _refreshInfo()));
+      case PlayerChromeFocus.subEarlier:
+        _bumpHud();
+        unawaited(widget.session.watchShiftSubtitles(-1));
+      case PlayerChromeFocus.subLater:
+        _bumpHud();
+        unawaited(widget.session.watchShiftSubtitles(1));
       case PlayerChromeFocus.audio:
         _bumpHud();
         unawaited(_overlay.cycleAudio().then((_) => _refreshInfo()));

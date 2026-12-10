@@ -118,7 +118,7 @@ The Flutter HUD starts visible, then hides. **← / →** or **A** brings it bac
 | Action | When | Deck / Xbox |
 |--------|------|-------------|
 | Show HUD | Hidden | ← / → or A |
-| Move chrome | HUD visible | ← / → along the buttons. Live: Prev ch · Play · Next ch · **Last ch** (flips to the channel watched before this one) · **Recent** (when Settings → Player → Recent channels is *Recent button*) · CC · Audio · Favourite · Guide. Movies / episodes: −10s · Play · +10s · **Next ep** (shows) · CC · Audio · Back |
+| Move chrome | HUD visible | ← / → along the buttons. Live: Prev ch · Play · Next ch · **Last ch** (flips to the channel watched before this one) · **Recent** (when Settings → Player → Recent channels is *Recent button*) · CC · Audio · Favourite · Guide. Movies / episodes: −10s · Play · +10s · **Next ep** (shows) · CC · Audio · Back. With online subtitles on, **Sync −** / **Sync +** sit either side of CC |
 | Scrubber | VOD HUD | ↑ focuses the bar · ← / → seeks · ↓ leaves it |
 | Channel − / + | Live | LB / RB, or the Prev / Next ch buttons |
 | Seek ±10s | Movie / episode | LB / RB |
@@ -126,6 +126,9 @@ The Flutter HUD starts visible, then hides. **← / →** or **A** brings it bac
 | Play / pause | HUD visible, Play focused | A (live unpause reloads the live edge) |
 | Focus Back | HUD visible | B |
 | Quit to guide | HUD hidden, or Back focused | B |
+| Subtitles | Movie / episode, HUD visible | **CC**: off → subtitles in your language (Settings → Player). If the file has none and an OpenSubtitles key is set, sdtv finds them online (a few seconds). On → next track, then off |
+| Subtitle timing | Online subtitles on | **Sync −** shows them ¼ s earlier, **Sync +** ¼ s later, per press |
+| Other subtitles | Online subtitles on | ☰ → **Other subtitles** fetches the next-best file, if the first is off |
 | Subs / audio / mute | Any time | ☰ opens the text menu (pauses). B or ☰ closes it and keeps playing |
 | Mute | Any time | X (unless X is the previous-channel button) |
 | Previous channel | Live | **Y** by default (Settings → Player → *Previous channel button*: Y, View or X). It flips between this channel and the one before; press again to flip back. It doesn't step through older ones: use Recent for those |

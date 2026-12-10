@@ -145,6 +145,29 @@ finished. sdtv finds the watched title on TMDB by the provider's TMDB id, or
 by searching its cleaned-up name and year; titles TMDB can't find are
 skipped (and asked again after 3 days). Recommendations are kept 3 days.
 
+## Subtitles from OpenSubtitles
+
+For movies and episodes that come without subtitles, sdtv can fetch them
+from [OpenSubtitles.com](https://www.opensubtitles.com) with your own
+(free) key.
+
+1. Sign up at opensubtitles.com, then **Profile → API consumers → New
+   consumer**, and copy its API key.
+2. In sdtv: **Settings → Subtitles → OpenSubtitles key**.
+3. Optional: your OpenSubtitles username and password. Without them
+   downloads are anonymous and the daily allowance is small; signed in,
+   it's larger (see their site for current limits).
+
+While a movie or episode plays, press **CC**. If the file has no subtitles
+in your language (Settings → Player → Subtitle language), sdtv finds the
+best match and turns it on. Files are kept in `~/.cache/sdtv/subs`, so
+watching again or resuming doesn't spend another download.
+
+Online subtitles are timed to a particular release, so they can be a little
+off. **Sync −** and **Sync +** either side of CC move them a quarter second
+per press. If they're badly off (another cut), ☰ → **Other subtitles**
+tries the next file.
+
 ## Connecting to your provider
 
 **Connect to provider** asks for:
@@ -255,3 +278,8 @@ the guide and the normal screensaver timer applies again.
   them on TMDB) and their recommendations. Matching to your
   provider happens on the Deck. Nothing else about you or your provider is
   sent.
+- With an OpenSubtitles key set, pressing CC on a movie or episode with no
+  subtitles sends its IMDb / TMDB id (or title and year, or show, season and
+  episode) and your subtitle language to opensubtitles.com, plus your
+  username and password if you set them. The password is kept in sdtv's
+  local settings on this device.

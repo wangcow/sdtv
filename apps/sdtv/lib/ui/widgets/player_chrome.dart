@@ -22,6 +22,10 @@ enum PlayerChromeFocus {
   /// Open the strip of channels watched lately (live).
   recent,
 
+  /// Online subtitles: show them earlier / later (either side of CC).
+  subEarlier,
+  subLater,
+
   /// Play the next episode of the show (VOD).
   nextEpisode,
   subtitles,
@@ -287,7 +291,8 @@ class PlayerChrome extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   for (var i = 0; i < buttons.length; i++) ...[
-                    if (i > 0) SizedBox(width: _gapBefore(buttons[i])),
+                    if (i > 0)
+                      SizedBox(width: _gapBefore(buttons[i], buttons[i - 1])),
                     _button(buttons[i]),
                   ],
                 ],
@@ -314,10 +319,16 @@ class PlayerChrome extends StatelessWidget {
 
   /// Transport buttons sit close together; settings and Back are grouped
   /// apart from them.
-  static double _gapBefore(PlayerChromeFocus f) => switch (f) {
-    PlayerChromeFocus.subtitles || PlayerChromeFocus.back => 36,
-    _ => 16,
-  };
+  /// With Sync − in front of CC, the group starts at Sync −.
+  static double _gapBefore(PlayerChromeFocus f, PlayerChromeFocus prev) =>
+      switch (f) {
+        PlayerChromeFocus.subtitles when prev == PlayerChromeFocus.subEarlier =>
+          16,
+        PlayerChromeFocus.subEarlier ||
+        PlayerChromeFocus.subtitles ||
+        PlayerChromeFocus.back => 36,
+        _ => 16,
+      };
 
   Widget _button(PlayerChromeFocus f) {
     final (IconData icon, String label, bool large) = switch (f) {
@@ -337,6 +348,8 @@ class PlayerChrome extends StatelessWidget {
         false,
       ),
       PlayerChromeFocus.recent => (Icons.history_rounded, 'Recent', false),
+      PlayerChromeFocus.subEarlier => (Icons.remove_rounded, 'Sync −', false),
+      PlayerChromeFocus.subLater => (Icons.add_rounded, 'Sync +', false),
       PlayerChromeFocus.nextEpisode => (
         Icons.skip_next_rounded,
         'Next ep',

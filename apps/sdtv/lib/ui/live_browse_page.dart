@@ -297,6 +297,39 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         ),
       ),
       MenuEntry(
+        'os_key',
+        Icons.subtitles_outlined,
+        'OpenSubtitles key',
+        section: 'Subtitles',
+        opens: true,
+        subtitle: _keyLine(
+          session.openSubtitlesKey,
+          session.subtitlesKeyStatus,
+          off:
+              'Not set · free at opensubtitles.com · CC finds subtitles '
+              'for movies and episodes that have none',
+        ),
+      ),
+      MenuEntry(
+        'os_user',
+        Icons.person_outline_rounded,
+        'OpenSubtitles account (optional)',
+        opens: true,
+        subtitle: session.openSubtitlesUser.isEmpty
+            ? 'Not set · signing in allows more downloads a day'
+            : [
+                session.openSubtitlesUser,
+                ?session.subtitlesLoginStatus,
+              ].join(' · '),
+      ),
+      MenuEntry(
+        'os_pass',
+        Icons.password_rounded,
+        'OpenSubtitles password',
+        opens: true,
+        subtitle: session.hasOpenSubtitlesPassword ? 'Set · ••••' : 'Not set',
+      ),
+      MenuEntry(
         'about',
         Icons.info_outline_rounded,
         'About sdtv',
@@ -2301,7 +2334,13 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
       _keyEntry == null;
 
   void _openKeyEntry(String which) {
-    _keyCtrl.text = which == 'omdb' ? session.omdbKey : session.tmdbKey;
+    _keyCtrl.text = switch (which) {
+      'omdb' => session.omdbKey,
+      'tmdb' => session.tmdbKey,
+      'os_key' => session.openSubtitlesKey,
+      'os_user' => session.openSubtitlesUser,
+      _ => '', // a password is typed fresh, never shown
+    };
     setState(() => _keyEntry = which);
   }
 
@@ -2312,11 +2351,17 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
     if (which == null) return;
     final text = _keyCtrl.text.trim();
     setState(() => _keyEntry = null);
-    unawaited(
-      which == 'omdb'
-          ? session.setRatingsKey(omdb: text)
-          : session.setRatingsKey(tmdb: text),
-    );
+    // Leaving the password box empty keeps the saved one; clearing the
+    // account name turns the account off.
+    if (which == 'os_pass' && text.isEmpty) return;
+    unawaited(switch (which) {
+      'omdb' => session.setRatingsKey(omdb: text),
+      'tmdb' => session.setRatingsKey(tmdb: text),
+      'os_key' => session.setOpenSubtitles(key: text),
+      'os_user' => session.setOpenSubtitles(user: text),
+      _ => session.setOpenSubtitles(password: _keyCtrl.text),
+    });
+    if (which == 'os_pass') _keyCtrl.clear(); // don't keep it around
   }
 
   Future<void> _runSettingsAction(String id) async {
@@ -2351,6 +2396,8 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
         _openKeyEntry('omdb');
       case 'tmdb_key':
         _openKeyEntry('tmdb');
+      case 'os_key' || 'os_user' || 'os_pass':
+        _openKeyEntry(id);
       case 'about':
         setState(() => _aboutOpen = true);
       case 'signout':
@@ -3934,12 +3981,36 @@ class _LiveBrowsePageState extends State<LiveBrowsePage> {
               if (_keyEntry != null)
                 Positioned.fill(
                   child: ApiKeyEntryPage(
-                    title: _keyEntry == 'omdb' ? 'OMDb key' : 'TMDB key',
-                    help: _keyEntry == 'omdb'
-                        ? 'Get a free key at omdbapi.com/apikey.aspx '
-                              '(1,000 lookups a day). It arrives by email.'
-                        : 'Free at themoviedb.org → Settings → API. '
-                              'Use the "API Key", not the read access token.',
+                    title: switch (_keyEntry) {
+                      'omdb' => 'OMDb key',
+                      'tmdb' => 'TMDB key',
+                      'os_key' => 'OpenSubtitles key',
+                      'os_user' => 'OpenSubtitles username',
+                      _ => 'OpenSubtitles password',
+                    },
+                    help: switch (_keyEntry) {
+                      'omdb' =>
+                        'Get a free key at omdbapi.com/apikey.aspx '
+                            '(1,000 lookups a day). It arrives by email.',
+                      'tmdb' =>
+                        'Free at themoviedb.org → Settings → API. '
+                            'Use the "API Key", not the read access token.',
+                      'os_key' =>
+                        'Free at opensubtitles.com: sign up, then Profile → '
+                            'API consumers → New consumer, and copy its key.',
+                      'os_user' =>
+                        'Your opensubtitles.com username. Optional: signed '
+                            'in, you get more downloads a day.',
+                      _ =>
+                        'Your opensubtitles.com password. Kept on this '
+                            'device only.',
+                    },
+                    hint: switch (_keyEntry) {
+                      'os_user' => 'Username',
+                      'os_pass' => 'Password',
+                      _ => 'Paste or type the key',
+                    },
+                    obscure: _keyEntry == 'os_pass',
                     controller: _keyCtrl,
                     focusNode: _keyFocus,
                     onSubmit: _saveKeyEntry,
